@@ -9,3 +9,5 @@ venv/
 cookedtranslate.db
 cookedtranslate.db-shm
 cookedtranslate.db-wal
+node_modules/
+extension/dist/

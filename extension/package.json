@@ -1,0 +1,15 @@
+{
+  "name": "cookedtranslate-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/page-hook.ts src/content.ts --bundle --outdir=dist --target=chrome120",
+    "test": "vitest run",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

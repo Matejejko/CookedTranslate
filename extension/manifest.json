@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "CookedTranslate (dev spike)",
+  "version": "0.0.1",
+  "description": "Dev build: checks that Japanese caption capture works on YouTube.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["dist/page-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["dist/content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
