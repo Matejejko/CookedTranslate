@@ -1,0 +1,163 @@
+# CookedTranslate v2: learn Japanese from YouTube with graded subtitles
+
+## Context
+The old idea (translating YouTube audio with a Python server, now in `OLD/`) is dropped. The goal is a paid product: **translation that teaches**. Constraints:
+- The founder has 5–10 h/week. Claude writes the code; marketing should be automated where that's legitimate.
+- The stack is TypeScript plus Cloudflare.
+
+The old Weekend-1 gate ("is Gemini better than YouTube's translation?") is obsolete. The product is now a learning interface, not a better translator.
+
+## Straight talk (read before anything else)
+- **The market is crowded and cheap.** Migaku costs about $10/mo and owns serious JP learners (pitch accent, Anki). Language Reactor is about $5/mo with a huge free base. Trancy is about $3.50/mo with AI grammar and mobile apps. asbplayer and Yomitan are free. No feature here is a moat; any of them can copy it in a month. A solo dev can only win on a sharp niche, speed, and showing up in learner communities.
+- **"We'll automate marketing" is the hole in this plan.** Bots posting or commenting in Reddit and Discord is spam: you get banned, and in a niche this small you get a reputation. Fake reviews break Chrome Web Store policy and consumer law. Production can be automated (demo clips, share cards, affiliate tracking). Talking to learners and creators can't, and it's at least half of your 5–10 h.
+- **"You do the work" has limits.** I write code in sessions you start. I don't run on my own, and I don't remember anything between sessions (the repo docs fix that). I can't create accounts, pass Paddle or Chrome Web Store verification, or open YouTube from this container. You're the founder: accounts, money, testing, customers.
+- **Talk to 10 learners before the paywall exists.** The product must be shaped by their pain, not by guesses.
+- **Money reality.** Net is about $4 per Pro user per month (see below). $1,000/mo means about 250 Pro users, which at an assumed ~3% conversion means about 8,000 monthly active users. Most indie extensions never get there. The gates below make sure you lose weeks, not years.
+
+## The product (one sentence)
+**Japanese subtitles that level up with you.** Only the words above your level get furigana and an in-context English meaning. Click a word you know and its help disappears. The full English line shows only when you ask for it.
+
+Why this idea:
+- It's the "translation in a learning way" brief taken literally: the translation fades as you learn (comprehensible input, i+1).
+- It's demo-able in 10 seconds.
+- Its cost structure works: the free tier costs $0 per user, and only Pro users cost AI tokens.
+
+## The brain (how it works)
+```
+YouTube tab
+ ├─ page-hook.ts   (MAIN world, document_start) wraps fetch/XHR and captures the player's own
+ │                 /api/timedtext json3 response; the player already attached YouTube's PO token,
+ │                 so there is no bot wall. Then re-fetches the same URL + &tlang=en (same-origin).
+ ├─ content.ts     parse json3 → lines → tokenize (kuromoji, runs locally) → user model → overlay
+ └─ background.ts  storage, API calls
+        │  Pro, or the free "1 AI video/day": lines + content-word lemmas
+        ▼
+Cloudflare Worker  /v1/gloss  /v1/me  /v1/restore  /v1/webhooks/paddle
+        │  cache miss → Gemini (cheapest Flash-Lite tier, decided by eval)
+        ▼
+D1 (SQLite): gloss_cache, usage, spend, entitlements
+Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
+```
+
+**What runs locally for free (the free tier):**
+- kuromoji (Apache-2.0, with the IPADIC dictionary bundled in the extension) gives the surface form, reading (for furigana), dictionary form and part of speech.
+- A JLPT word list (Waller lists, CC-BY; verify the licence) maps each dictionary form to a level from N5 to N1.
+- One pure, unit-tested rule decides which words get help: it's a content word (not a particle, auxiliary, name or number), and it isn't in `known`, and it's either in `unknown` or harder than your level or on no JLPT list.
+- The full English line comes from YouTube's own translated track (the `tlang=en` copy), which costs $0.
+
+**What runs on the server (Pro, and 1 AI video/day for free users):**
+- For each line, Gemini returns `{t: "natural English line", g: ["meaning in this context", …one per content word]}`.
+- The cache key is `sha256(MODEL|PROMPT_VERSION|text|lemmas)`. Putting the lemmas in the key means a bad client can only poison its own key.
+- The cache is global. Videos many learners watch are paid for once.
+- The server sends no video IDs or URLs and stores no watch history. That's good for privacy and a selling point.
+- Validation is never cut: `g.length` must equal the number of words. If it doesn't, retry once, then fall back to `{t, g: []}`. Each request is capped at 50 lines of up to 120 characters.
+- The current line gets glossed first: the client sends the lines from now to +2 min before the rest of the video.
+
+**Cost per uncached 15-minute video** (about 250 lines, ~50 output tokens per line, Gemini 3.1 Flash-Lite at $0.25/$1.50 per million tokens): **about $0.025**. A typical Pro user costs about $0.50/mo; a heavy one about $1.50/mo.
+
+**Cost safety valves (never cut):**
+- Free tier: 300 AI lines per install per day.
+- A global free-tier spend cap of $2/day. When it's hit, free users get cache-only results plus an upgrade nudge.
+- Pro fair use: 25,000 lines/month.
+- A `spend` table tracks dollars computed from `usageMetadata`.
+- The Gemini key lives only in Worker secrets.
+
+## Monetization
+| | Free | Pro |
+|---|---|---|
+| Price | $0 | **$6/mo or $48/yr** (tax-exclusive). At launch: "founding lifetime" at $59, capped at 100 seats |
+| Graded JP subs + furigana by level, known-word clicks | ✓ | ✓ |
+| Study mode (auto-pause at line end, replay line) | ✓ | ✓ |
+| Full English line | YouTube's translation | AI translation |
+| In-context AI meanings under unknown words | 1 video/day | ✓ (fair use) |
+| Anki export (CSV) | — | ✓ |
+
+**Unit economics:**
+- Monthly plan: $6 − Paddle (5% + $0.50) − AI ($0.50) ≈ **$4.70**.
+- Annual plan: ≈ **$3.25/mo**.
+- Fixed costs: Cloudflare free tier at first (paid is $5/mo), a domain at about $12/yr, and a one-off $5 for the Chrome Web Store.
+
+**Payments: Paddle as merchant of record.**
+- Paddle handles VAT and sales tax worldwide and has been around since 2012. Lemon Squeezy is **shutting down** (no new stores since 2026-11-16, no payments after 2027-03-31), which is exactly the platform risk to avoid. Polar is the fallback if Paddle rejects you.
+- Lock-in is kept low because **we own the entitlements table**. The payment provider is only a webhook adapter, so switching means rewriting one file.
+
+**Purchase flow:**
+1. The extension's Upgrade button opens Paddle checkout with `custom_data.install_id`.
+2. Paddle sends a webhook. The Worker verifies its signature (never cut) and upserts `entitlements`.
+3. The extension calls `/v1/me` once a day and gets `pro: true`. The same call also gives us the weekly-active count.
+4. Restore on a new device: email + Paddle order ID → `/v1/restore` checks it with the Paddle API and links the install (at most 3 installs).
+   - shortcut: the install ID is the bearer token, so a leaked ID gives away Pro. Upgrade to real login if sharing shows up in the data.
+
+**Affiliates instead of automated marketing:**
+- Each creator gets a Paddle discount code (for example 20% off the first year).
+- The webhook stores the code on each sale, and a monthly SQL query gives the payout list.
+- You pay creators manually (PayPal or Wise).
+
+## Marketing: what's automated, what's yours
+- **Automated (I build it):**
+  - A demo clip generator (Playwright + ffmpeg → 9:16 clips). Run it on your machine, only on CC-BY videos or creators' videos with permission. Clips of other people's content invite copyright strikes.
+  - A monthly progress share card in the extension ("312 words learned from YouTube"). This is the only free, automatic growth loop.
+  - Affiliate code tracking.
+  - The Chrome Web Store listing and landing page copy.
+- **Yours, manual, about 4 h/week:**
+  - 5 personalized emails a week to Japanese-teaching and comprehensible-input YouTubers (I draft them). This is your best channel.
+  - 2 clips a week, posted through an official scheduler.
+  - One honest launch post in r/LearnJapanese (read its self-promo rules first) and in learner Discords.
+  - Answering every user.
+
+## Build order and gates (calendar weeks, at your 5–10 h/week)
+1. **Week 1: setup and spike.**
+   - Move `backend/` and `scripts/` into `OLD/` (done).
+   - Add `CLAUDE.md` and `docs/PLAN.md` (this plan), so every future session picks up where the last one stopped.
+   - Spike: capture json3 for a manual-caption JP video and an auto-caption one, plus the `tlang=en` copy.
+   - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
+   - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
+2. **Weeks 2–4: free MVP.**
+   - Overlay, furigana by level, level picker, known-word clicks, study mode, YouTube SPA navigation, `/v1/me` ping.
+   - Submit to the Chrome Web Store, free and with no paywall yet.
+   - You: 30 min/week on real YouTube using the test checklist.
+3. **Weeks 4–6: Worker and AI.**
+   - `/v1/gloss` with cache, quotas and spend caps.
+   - Model eval: 200 lines, two cheapest Flash-Lite-tier models, glosses spot-checked by me plus a stronger model as judge. Pick the cheapest that's ≥90% acceptable.
+4. **Weeks 6–8: Pro.**
+   - Paddle sandbox, then live: webhook, restore, Anki CSV export, founding lifetime.
+   - Public launch, creator outreach, clip generator.
+5. **Gates.** These numbers are my judgment calls; agree to them now, not later.
+   - **A**, 4 weeks after the store goes live: ≥100 weekly active installs, and ≥25% of them have marked ≥20 words. If not, interview users, fix one thing, re-test once, then kill.
+   - **B**, 4 weeks after Pro launches: ≥10 paying customers. If not, kill or pivot.
+   - **C**, month 6: ≥$300 MRR or ≥15% month-on-month growth. If not, maintenance mode or shut down.
+
+**Out of scope until users ask:** explain-a-line grammar, Netflix, mobile, other languages (German is the easy next one: no tokenizer or furigana needed), transcribing audio for videos with no captions, cloud sync, our own spaced-repetition reviews, accounts.
+
+## Repo layout (critical files)
+- `extension/`
+  - `manifest.json` (MV3; youtube.com + API host permissions)
+  - `src/page-hook.ts`: the only file that touches YouTube internals, so breakage stays local
+  - `src/engine.ts`: pure logic (`parseJson3`, ported from `parse_json3` in `OLD/scripts/compare_subs.py`; `needsHelp`; line timing)
+  - `src/tokenizer.ts`, `src/content.ts` (reuses the overlay and sync approach from `OLD/tryout with youtube auto translate API/content.js`), `src/background.ts`, `src/options.html`
+  - `data/jlpt.json`
+  - built with esbuild, tested with vitest
+- `worker/`
+  - `wrangler.toml`, `schema.sql`
+  - `src/index.ts` (routes, quotas, spend)
+  - `src/gemini.ts` (one function, `glossLines`; plain `fetch` to the REST API with a response schema, the same approach as `OLD/backend-python/gemini_client.py`; `MODEL`, `PROMPT_VERSION` and prices are constants in this file; the version-gated key copies the idea of `PIPELINE_VERSION` in `OLD/backend-python/cache.py`)
+  - `src/paddle.ts` (webhook signature check, order lookup)
+  - tested with vitest
+- `site/`: `index.html`, `privacy.html` and `terms.html` on Cloudflare Pages. I draft them; they aren't legal advice.
+- `CLAUDE.md`, `docs/PLAN.md`
+
+## Risks
+1. **YouTube changes break caption capture (likely, recurring).** All of it is isolated in `page-hook.ts`, with the DOM fallback ready.
+2. **ToS or store action.** We don't download anything and don't store video IDs. The cache holds single lines, not transcripts. Get real legal advice before scaling.
+3. **AI model price or deprecation changes.** Flash-Lite 2.5 has already been deprecated. The model is part of the cache key, and the eval script makes switching about an hour's work.
+4. **Payment provider risk.** We own the entitlements, and the provider is one adapter file.
+5. **Auto-caption errors teach wrong Japanese.** Show an "auto captions" badge.
+6. **Founder time runs out.** The gates are every 4 weeks and the scope is small.
+7. **The repo is public.** Make it private before launch; it's your call, but it costs nothing.
+
+## Verification
+- **Unit tests (vitest):** `parseJson3` on fixtures, the `needsHelp` rules, the cache key, gloss validation and fallback, quota and spend-cap logic, and the Paddle signature check against Paddle's documented example.
+- **Worker:** `wrangler dev` with curl. Without a key it runs in dev-only stub mode (guarded by `ENV=dev`); then a real call with your key. Check that the spend table moves and that the cap blocks calls.
+- **Extension:** Playwright on a local fixture page here, because this container can't reach YouTube. Then your real-YouTube checklist: a manual-caption video, an auto-caption video, a video with no captions (clear message), SPA navigation, seek, fullscreen, and that clicking a known word hides its help.
+- **Payments:** Paddle sandbox end to end: checkout → webhook → `/v1/me` returns pro → cancel → pro ends at the end of the period → restore on a second browser profile.
+- **Business:** weekly actives = distinct install IDs per week from `/v1/me` pings. Gate numbers come from D1 queries, not from feelings.
