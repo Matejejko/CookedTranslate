@@ -3,13 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/page-hook.ts src/content.ts --bundle --outdir=dist --target=chrome120",
+    "build": "esbuild src/page-hook.ts src/content.ts src/background.ts --bundle --outdir=dist --target=chrome120 && rm -rf dist/dict && cp -r node_modules/@patdx/kuromoji/dict dist/dict",
     "test": "vitest run",
     "check": "tsc"
   },
   "devDependencies": {
+    "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@patdx/kuromoji": "^1.0.4"
   }
 }
