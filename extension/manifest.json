@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CookedTranslate (dev)",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Dev build: Japanese YouTube subtitles with furigana only above your level.",
   "permissions": ["storage"],
   "background": {
