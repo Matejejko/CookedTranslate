@@ -1,32 +1,38 @@
-// Isolated world: the subtitle overlay. The Japanese line gets furigana only on kanji above the learner's
-// level, a click on a word explains it, and YouTube's English line shows on hover or pause.
+// Isolated world: the subtitle overlay. Words above the learner's level get their reading above and their meaning
+// below, a click on a word explains it, and YouTube's English line shows on hover or pause.
 import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
   currentLine,
+  furigana,
   kanjiLevels,
-  needsFurigana,
+  needsHelp,
   parseJson3,
-  rubyParts,
+  SAMPLES,
+  shortMeaning,
   toggleMark,
+  units,
   type Entry,
   type Learner,
   type Line,
+  type Unit,
   type Word,
 } from "./engine";
 
-type JpLine = Line & { words?: Word[] };
+/** words come from the tokenizer, for all lines at once; units need the dictionary, so they come line by line. */
+type JpLine = Line & { words?: Word[]; units?: Unit[]; asked?: boolean };
 
 const levels = kanjiLevels(jlpt);
 const jp = new Map<string, JpLine[]>(); // video id -> Japanese caption lines
 const en = new Map<string, Line[]>(); // video id -> YouTube's English translation
 const me: Learner = { level: 5, known: new Set(), unknown: new Set() };
 let loaded = false; // until stored marks arrive, saving would overwrite them with nothing
+let answered = false; // the learner has told us their level
 let version = 0; // bumped to redraw the Japanese line: words arrived, a mark or the level changed
 
 /** Takes over what is stored: at the start, and whenever any tab saves, so tabs don't overwrite each other's marks. */
 function apply(s: Record<string, unknown>): void {
-  if (typeof s.level === "number") me.level = s.level;
+  if (typeof s.level === "number") [me.level, answered] = [s.level, true];
   if (Array.isArray(s.known)) me.known = new Set(s.known);
   if (Array.isArray(s.unknown)) me.unknown = new Set(s.unknown);
   version++;
@@ -40,12 +46,22 @@ chrome.storage.local.onChanged.addListener((changes) =>
   apply(Object.fromEntries(Object.entries(changes).map(([key, c]) => [key, c.newValue]))),
 );
 
+/** False once Chrome has updated or reloaded the extension: this page then still runs the old one, cut off from everything. */
+const connected = (): boolean => !!chrome.runtime?.id;
+
 function save(): void {
   version++;
-  if (loaded) chrome.storage.local.set({ level: me.level, known: [...me.known], unknown: [...me.unknown] });
+  if (!loaded || !connected()) return;
+  chrome.storage.local.set({ ...(answered && { level: me.level }), known: [...me.known], unknown: [...me.unknown] });
 }
 
-/** Asks the service worker. Also rejects when the extension was reloaded or updated but this page wasn't. */
+function setLevel(level: number): void {
+  me.level = level;
+  answered = true;
+  save();
+}
+
+/** Asks the service worker. */
 async function ask(message: object): Promise<any> {
   const res = await chrome.runtime.sendMessage(message);
   if (!res?.ok) throw new Error(res?.error ?? "no answer");
@@ -81,6 +97,19 @@ async function addWords(v: string, lines: JpLine[]): Promise<void> {
   version++;
 }
 
+/** Fetches what a line's words mean. Called for the line on screen and the next one, so meanings don't pop in late. */
+function look(line: JpLine | undefined): void {
+  if (!line?.words || line.asked || !connected()) return;
+  line.asked = true;
+  ask({ type: "lookup", words: line.words }).then(
+    (found: Entry[][]) => (line.units = units(line.words!, found)),
+    (err) => {
+      line.asked = false; // tried again the next time it's drawn
+      console.warn("[CookedTranslate] dictionary failed:", err);
+    },
+  );
+}
+
 // Sizes are in cqw (1% of the player's width), so the text scales with the player, not the browser window.
 const style = document.createElement("style");
 style.textContent = `
@@ -90,12 +119,17 @@ style.textContent = `
 #ct-box[hidden] { display: none; }
 #ct-box .ct-wrap { position: relative; max-width: 90%; pointer-events: auto; }
 #ct-box .ct-jp { padding: 0 14px; border-radius: 6px; background: rgba(8, 8, 8, 0.78); color: #fff;
-  font-size: clamp(18px, 2.2cqw, 42px); line-height: 2.1; text-align: center; } /* 2 is a pixel short of room for furigana */
+  --m: max(12px, 0.44em); /* size of the meanings */
+  font-size: clamp(18px, 2.2cqw, 42px); line-height: calc(1.8em + var(--m) * 1.3); text-align: center; } /* always room for both */
 #ct-box .ct-jp:empty, #ct-box .ct-en:empty { display: none; }
 #ct-box rt { font-size: 0.5em; line-height: 1; color: #ffd54f; }
 #ct-box .ct-word { all: unset; cursor: pointer; border-radius: 3px; }
 #ct-box .ct-word:hover { background: rgba(255, 255, 255, 0.15); }
 #ct-box .ct-word.ct-picked { background: rgba(255, 213, 79, 0.35); }
+#ct-box .ct-help { display: inline-flex; flex-direction: column; align-items: center; }
+#ct-box .ct-mean { box-sizing: border-box; height: 1.3em; margin-top: -1.3em; max-width: 11em; padding: 0 0.3em; color: #b9d7ea;
+  font-size: var(--m); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ct-box .ct-keep { white-space: nowrap; }
 /* The next three hang off the Japanese line without taking up space, so they can't move it. */
 #ct-box .ct-en { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90cqw;
   box-sizing: border-box; padding: 2px 10px; border-radius: 4px; background: rgba(8, 8, 8, 0.65); color: #e8e8e8;
@@ -113,6 +147,10 @@ style.textContent = `
 #ct-box .ct-also { margin-top: 4px; color: #bdbdbd; }
 #ct-box .ct-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 8px; }
 #ct-box .ct-mark { all: unset; cursor: pointer; padding: 3px 12px; border-radius: 99px; background: #ffd54f; color: #111; font-weight: 600; }
+#ct-box .ct-answers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+#ct-box .ct-answer { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 6px; background: #3a3a3c; text-align: center; }
+#ct-box .ct-answer:hover { background: #ffd54f; color: #111; }
+#ct-box .ct-answer span { display: block; font-size: 1.35em; }
 #ct-box .ct-credit { margin-left: auto; color: #aaa; font-size: 0.85em; }
 #ct-box :focus-visible { outline: 2px solid #ffd54f; outline-offset: 2px; }
 #movie_player.ct-on .ytp-caption-window-container { display: none !important; }
@@ -127,12 +165,19 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ..
   return e;
 }
 
+function button(className: string, onClick: (b: HTMLButtonElement) => void, ...children: (Node | string)[]) {
+  const b = el("button", className, ...children);
+  b.type = "button";
+  b.addEventListener("click", () => onClick(b));
+  return b;
+}
+
 function makeOverlay() {
   const level = el("select", "ct-level");
-  level.setAttribute("aria-label", "Your JLPT kanji level: furigana appears on harder kanji");
+  level.setAttribute("aria-label", "Your JLPT kanji level: words with harder kanji get their reading and meaning");
   level.title = jlpt.credit;
   for (const [value, label] of [
-    [6, "All furigana"],
+    [6, "I can't read kanji yet"],
     [5, "I know N5 kanji"],
     [4, "I know N4 kanji"],
     [3, "I know N3 kanji"],
@@ -142,8 +187,7 @@ function makeOverlay() {
     level.add(new Option(label, String(value)));
   }
   level.addEventListener("change", () => {
-    me.level = Number(level.value);
-    save();
+    setLevel(Number(level.value));
     level.blur(); // or Space would open the menu again instead of pausing the video
     document.getElementById("movie_player")?.focus();
   });
@@ -166,54 +210,67 @@ function makeOverlay() {
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
 let drawn = ""; // which line is on screen, with which version of the words and marks
+let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: { button: HTMLElement; line: JpLine } | undefined; // the word whose popup is open
 let resume = false; // we paused the video for a popup, so we also start it again
+let stopped = false; // …for the level question, which does it only once
 
-/** The word as written, with its reading over the kanji when the learner needs it. */
-function spelled(w: Word): (Node | string)[] {
-  if (!needsFurigana(w, me, levels)) return [w.s];
-  const [pre, base, rt, post] = rubyParts(w.s, w.r);
-  return [pre, el("ruby", "", base, el("rt", "", rt)), post];
+/** The word as written. When the learner needs help: the reading over its kanji, and the meaning under it. */
+function spelled(u: Unit): (Node | string)[] {
+  if (!needsHelp(u, me, levels)) return [u.s];
+  // In 目を覚ます, a learner may know 目 but not 覚.
+  const hard = (s: string, r: string) => r && (me.unknown.has(u.l) || needsHelp({ ...u, s, r, l: s }, me, levels));
+  const text = furigana(u.s, u.r).map(([s, r]) => (hard(s, r) ? el("ruby", "", s, el("rt", "", r)) : s));
+  const meaning = el("span", "ct-mean", shortMeaning(u));
+  meaning.lang = "en";
+  return [el("span", "", ...text), meaning];
 }
 
 function lineNodes(line: JpLine): (Node | string)[] {
-  if (!line.words) return [line.text]; // until the tokenizer answers
-  return line.words.map((w, i) => {
-    if (!canLookUp(w)) return w.s;
-    const button = el("button", "ct-word", ...spelled(w));
-    button.type = "button";
-    button.addEventListener("click", () => explain(button, line, i));
-    return button;
-  });
+  if (!line.units) return [line.text]; // until the dictionary answers
+  const nodes: (Node | string)[] = [];
+  for (const u of line.units) {
+    const before = nodes.at(-1);
+    if (canLookUp(u)) {
+      const parts = spelled(u);
+      nodes.push(button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, line, u), ...parts));
+    } else if (before instanceof HTMLElement && /^[、。，．…！？!?」』）)]/.test(u.s)) {
+      nodes.splice(-1, 1, el("span", "ct-keep", before, u.s)); // or a new row could start with 。
+    } else nodes.push(u.s);
+  }
+  return nodes;
+}
+
+function openPopup(what: string, ...nodes: (Node | string)[]): void {
+  shown = what;
+  ui!.popup.replaceChildren(...nodes);
+  ui!.popup.hidden = !what;
 }
 
 function closePopup(): void {
   picked?.button.classList.remove("ct-picked");
   picked = undefined;
-  if (ui) ui.popup.hidden = true;
+  if (ui) openPopup("");
 }
 
-/** A click on word i of a line: pause, and show what it means. */
-async function explain(button: HTMLElement, line: JpLine, i: number): Promise<void> {
-  const video = button.closest("#movie_player")?.querySelector("video");
+function pause(video: HTMLVideoElement): void {
+  if (video.paused) return;
+  video.pause();
+  resume = true;
+}
+
+/** A click on a word: pause, and show what it means. */
+function explain(b: HTMLElement, line: JpLine, u: Unit): void {
+  const video = b.closest("#movie_player")?.querySelector("video");
   if (!video) return;
   closePopup();
-  if (!video.paused) {
-    video.pause();
-    resume = true;
-  }
-  const mine = (picked = { button, line });
-  button.classList.add("ct-picked");
-  const nodes = await ask({ type: "lookup", words: line.words, i }).then(
-    (entries: Entry[]) => popupNodes(line.words![i]!, entries, video),
-    () => ["Can't reach the dictionary. Refresh the page and try again."],
-  );
-  if (picked !== mine || !ui) return; // closed, or another word was clicked meanwhile
-  ui.popup.replaceChildren(...nodes);
-  ui.popup.hidden = false;
+  pause(video);
+  picked = { button: b, line };
+  b.classList.add("ct-picked");
+  openPopup("word", ...wordNodes(u, video));
 }
 
-function popupNodes(w: Word, [best, ...others]: Entry[], video: HTMLVideoElement): Node[] {
+function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
   const name = (text: string) => {
     const b = el("b", "", text);
     b.lang = "ja";
@@ -221,17 +278,16 @@ function popupNodes(w: Word, [best, ...others]: Entry[], video: HTMLVideoElement
   };
   const title = (e: Entry) => name(e.w ? `${e.w}【${e.r}】` : e.r);
 
+  const [best, ...others] = u.entries;
   const foot = el("div", "ct-foot");
-  if (w.r && !w.num) {
-    const mark = el("button", "ct-mark", needsFurigana(w, me, levels) ? "I know this word" : "Show its reading");
-    mark.type = "button";
-    mark.addEventListener("click", () => {
-      toggleMark(w, me, levels);
+  if (!u.num && (u.r || best)) {
+    const mark = () => {
+      toggleMark(u, me, levels);
       save();
       closePopup();
       if (resume) video.play();
-    });
-    foot.append(mark);
+    };
+    foot.append(button("ct-mark", mark, needsHelp(u, me, levels) ? "I know this word" : "Help me with this word"));
   }
   const credit = el("a", "ct-credit", "JMdict");
   credit.href = "https://www.edrdg.org/edrdg/licence.html";
@@ -240,12 +296,33 @@ function popupNodes(w: Word, [best, ...others]: Entry[], video: HTMLVideoElement
   credit.title = "Meanings from JMdict, © EDRDG, used under its licence";
   foot.append(credit);
 
-  if (!best) return [name(w.l), el("div", "", "Not in the dictionary. Maybe a name?"), foot];
+  if (!best) return [name(u.l), el("div", "", "Not in the dictionary. Maybe a name?"), foot];
   return [
     title(best),
-    el("ol", "", ...best.senses.map((s) => el("li", "", s))),
-    ...others.map((e) => el("div", "ct-also", title(e), " ", e.senses[0] ?? "")),
+    el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))),
+    ...others.map((e) => el("div", "ct-also", title(e), " ", e.senses[0]?.join("; ") ?? "")),
     foot,
+  ];
+}
+
+/** The one question at the first start. */
+function levelNodes(video: HTMLVideoElement): Node[] {
+  const answers = [6, 5, 4, 3, 2, 1].map((level) => {
+    const answer = () => {
+      setLevel(level);
+      closePopup();
+      if (resume) video.play();
+    };
+    const kanji = el("span", "", SAMPLES[level] ?? "あいう");
+    kanji.lang = "ja";
+    return button("ct-answer", answer, SAMPLES[level] ? `N${level}` : "None yet", kanji);
+  });
+  const list = el("div", "ct-answers", ...answers);
+  list.title = jlpt.credit;
+  return [
+    el("b", "", "Which kanji can you read?"),
+    el("div", "", "Pick the hardest group you know. Words with harder kanji then show their reading and meaning. To change it later, point at the subtitles."),
+    list,
   ];
 }
 
@@ -264,7 +341,7 @@ function frame(): void {
   if (!ui?.box.isConnected) {
     ui = makeOverlay();
     player.append(ui.box);
-    drawn = "";
+    drawn = shown = "";
   }
   ui.box.hidden = false;
   ui.box.classList.toggle("ct-paused", video.paused);
@@ -273,11 +350,23 @@ function frame(): void {
   const t = video.currentTime;
   const line = currentLine(lines, t);
   if (picked && (!video.paused || picked.line !== line)) closePopup();
-  const key = `${v}|${line?.start}|${version}`;
+  const key = `${v}|${line?.start}|${version}|${!!line?.units}`;
   if (key !== drawn) {
     drawn = key;
     ui.line.replaceChildren(...(line ? lineNodes(line) : []));
     ui.level.value = String(me.level);
+    look(line);
+    look(lines.find((l) => l.start > (line?.start ?? t)));
+  }
+  if (!picked) {
+    const want = !line ? "" : !connected() ? "refresh" : loaded && !answered && line.units ? "level" : "";
+    if (want === "level" && !stopped) {
+      stopped = true;
+      pause(video);
+    }
+    if (want !== shown) {
+      openPopup(want, ...(want === "level" ? levelNodes(video) : want ? ["Refresh the page to get the readings and meanings back."] : []));
+    }
   }
   const english = currentLine(en.get(v) ?? [], t)?.text ?? "";
   if (ui.english.textContent !== english) ui.english.textContent = english;

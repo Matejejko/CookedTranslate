@@ -8,14 +8,14 @@ The old idea (translating YouTube audio with a Python server, now in `OLD/`) is 
 The old Weekend-1 gate ("is Gemini better than YouTube's translation?") is obsolete. The product is now a learning interface, not a better translator.
 
 ## Straight talk (read before anything else)
-- **The market is crowded and cheap.** Migaku costs about $10/mo and owns serious JP learners (pitch accent, Anki). Language Reactor is about $5/mo with a huge free base. Trancy is about $3.50/mo with AI grammar and mobile apps. asbplayer and Yomitan are free. [Subling](https://github.com/dynnx/subling) and [Hakku](https://github.com/JoshiMinh/Hakku) are free, open source, and already look up words in YouTube subtitles, so a dictionary popup is the entry ticket, not a reason to pay. No feature here is a moat; any of them can copy it in a month. A solo dev can only win on a sharp niche, speed, and showing up in learner communities.
+- **The market is crowded and cheap.** Migaku costs about $10/mo and owns serious JP learners (pitch accent, Anki). Language Reactor is about $5/mo with a huge free base. Trancy is about $3.50/mo with AI grammar and mobile apps. asbplayer and Yomitan are free. [Subling](https://github.com/dynnx/subling) and [Hakku](https://github.com/JoshiMinh/Hakku) are free, open source, and already look up words in YouTube subtitles, so a dictionary popup is the entry ticket, not a reason to pay. Furigana only above your level is free too: [KanjiYome](https://chromewebstore.google.com/detail/kanjiyome-japanese-furiga/falejoolcfkbabodmjphimmeaadcfgec) does it on YouTube, [Furigana Tsukeru](https://github.com/ln2058/tsukeru-furigana-converter) by JLPT level and known words, asbplayer and Migaku by known words. What we found nowhere (December 2026, from their store texts, not tried out) is the *meaning* of only the hard words, shown by itself. [Japanese Vocab Maker](https://chromewebstore.google.com/detail/japanese-vocab-maker-subt/lnmicigeikblhdfbmdlgghdcdnokmkha) comes closest, but lists every word of the line. That's our head start. No feature here is a moat; any of them can copy it in a month. A solo dev can only win on a sharp niche, speed, and showing up in learner communities.
 - **"We'll automate marketing" is the hole in this plan.** Bots posting or commenting in Reddit and Discord is spam: you get banned, and in a niche this small you get a reputation. Fake reviews break Chrome Web Store policy and consumer law. Production can be automated (demo clips, share cards, affiliate tracking). Talking to learners and creators can't, and it's at least half of your 5–10 h.
 - **"You do the work" has limits.** I write code in sessions you start. I don't run on my own, and I don't remember anything between sessions (the repo docs fix that). I can't create accounts, pass Paddle or Chrome Web Store verification, or open YouTube from this container. You're the founder: accounts, money, testing, customers.
 - **Talk to 10 learners before the paywall exists.** The product must be shaped by their pain, not by guesses.
 - **Money reality.** Net is about $4 per Pro user per month (see below). $1,000/mo means about 250 Pro users, which at an assumed ~3% conversion means about 8,000 monthly active users. Most indie extensions never get there. The gates below make sure you lose weeks, not years.
 
 ## The product (one sentence)
-**Japanese subtitles that level up with you.** Only the words above your level get furigana and an in-context English meaning. Click a word for its meaning; mark it as known and its help disappears. The full English line shows only when you ask for it.
+**Japanese subtitles that level up with you.** Only the words above your level show their reading and their English meaning, by themselves. Click a word for its dictionary entry; mark it as known and its help disappears. The full English line shows only when you ask for it.
 
 Why this idea:
 - It's the "translation in a learning way" brief taken literally: the translation fades as you learn (comprehensible input, i+1).
@@ -42,9 +42,9 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 
 **What runs locally for free (the free tier):**
 - kuromoji (`@patdx/kuromoji`, Apache-2.0, with the IPADIC dictionary bundled in the extension) runs in the background service worker and gives the surface form, reading (for furigana) and dictionary form.
-- JMdict (CC BY-SA 4.0, credited to the EDRDG) answers clicks on a word: reading and meanings, offline, in about 10 ms. All 264,000 rows are bundled, because the "common words" subset misses too much YouTube slang. It adds 14 MB, for about 33 MB in total. The right entry comes first for about 90% of clicks (`extension/test/lookup.mjs`).
+- JMdict (CC BY-SA 4.0, credited to the EDRDG) gives the short meaning under every word above the learner's level, and the whole entry on a click: offline, in about 10 ms per line. All 264,000 rows are bundled, because the "common words" subset misses too much YouTube slang. It adds 14 MB, for about 33 MB in total. On a hard test set (rare words count as much as common ones) the right entry comes first for 90% of the words and the right meaning for 82% (`extension/test/lookup.mjs`). The rest is what the AI meanings can sell.
 - A JLPT **kanji** list (Jonathan Waller's, CC BY, 2,211 kanji in `extension/data/jlpt-kanji.json`) maps each kanji to a level from N5 to N1. *Changed from a word list:* furigana is only about reading kanji, no clean-licence word list exists on npm, and the kanji list is 7 KB.
-- One pure, unit-tested rule decides which words get furigana: the word has kanji, isn't in `known`, and is either in `unknown` or contains a kanji above your level (or on no list). Marks are kept per dictionary form, so 行っ and 行きます share one.
+- One pure, unit-tested rule decides which words get help (reading and meaning): the word isn't in `known`, and is either in `unknown` or contains a kanji above your level (or on no list). Marks are kept per dictionary form, so 行っ and 行きます share one.
 - The full English line comes from YouTube's own translated track (the `tlang=en` copy), which costs $0.
 
 **What runs on the server (Pro, and 1 AI video/day for free users):**
@@ -68,11 +68,10 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 | | Free | Pro |
 |---|---|---|
 | Price | $0 | **$6/mo or $48/yr** (tax-exclusive). At launch: "founding lifetime" at $59, capped at 100 seats |
-| Graded JP subs + furigana by level, known words | ✓ | ✓ |
-| Dictionary meaning on click (JMdict, offline) | ✓ | ✓ |
-| Study mode (auto-pause at line end, replay line) | ✓ | ✓ |
+| Graded JP subs: reading and dictionary meaning on the hard words (offline), known words | ✓ | ✓ |
+| Dictionary entry on click | ✓ | ✓ |
 | Full English line | YouTube's translation | AI translation |
-| In-context AI meanings under unknown words | 1 video/day | ✓ (fair use) |
+| AI meanings that fit the sentence, instead of the dictionary's | 1 video/day | ✓ (fair use) |
 | Anki export (CSV) | — | ✓ |
 
 **Unit economics:**
@@ -112,42 +111,39 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 1. **Week 1: setup and spike.**
    - Move `backend/` and `scripts/` into `OLD/` (done).
    - Add `CLAUDE.md` and `docs/PLAN.md` (this plan), so every future session picks up where the last one stopped.
-   - Spike: capture json3 for a manual-caption JP video and an auto-caption one, plus the `tlang=en` copy. **Passed on real YouTube for auto-captions** (320 JP lines over XHR, 392 EN lines; the tracks don't pair 1:1, so each is timed to the video on its own). Manual captions not yet confirmed.
+   - Spike: capture json3 for a manual-caption JP video and an auto-caption one, plus the `tlang=en` copy. **Passed on real YouTube for auto-captions** (320 JP lines over XHR, 392 EN lines; the tracks don't pair 1:1, so each is timed to the video on its own). Creator-made captions and the auto-start are confirmed on real YouTube too.
    - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
    - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
 2. **Weeks 2–4: free MVP.**
-   - Overlay, furigana by level, level picker, dictionary on click, known words, study mode, YouTube SPA navigation, `/v1/me` ping.
-   - Submit to the Chrome Web Store, free and with no paywall yet.
+   - Overlay, reading and meaning by level, level question, dictionary on click, known words, YouTube SPA navigation: built (version 0.1.0).
+   - In the Chrome Web Store as "Unlisted" ([STORE.md](STORE.md)), free and with no paywall yet, for **10 learners with the link**.
+   - It goes public when at least 5 of the 10 used it on 3 or more days of their first week without a reminder, and the most common confusion is fixed.
+   - Study mode (auto-pause at the end of a line, replay) only if the testers ask for it: Language Reactor has it for free.
    - You: 30 min/week on real YouTube using the test checklist.
 3. **Weeks 4–6: Worker and AI.**
+   - `/v1/me` ping. Until then the store's own numbers count the weekly users.
    - `/v1/gloss` with cache, quotas and spend caps.
    - Model eval: 200 lines, two cheapest Flash-Lite-tier models, glosses spot-checked by me plus a stronger model as judge. Pick the cheapest that's ≥90% acceptable.
 4. **Weeks 6–8: Pro.**
    - Paddle sandbox, then live: webhook, restore, Anki CSV export, founding lifetime.
    - Public launch, creator outreach, clip generator.
 5. **Gates.** These numbers are my judgment calls; agree to them now, not later.
-   - **A**, 4 weeks after the store goes live: ≥100 weekly active installs, and ≥25% of them have marked ≥20 words. If not, interview users, fix one thing, re-test once, then kill. (Marking a word takes two clicks, because the first one shows its meaning. If this gate fails narrowly, look there first.)
+   - **A**, 4 weeks after the listing goes *public* (not with the link version): ≥100 weekly active installs, and ≥25% of them have marked ≥20 words (this needs the `/v1/me` ping). If not, interview users, fix one thing, re-test once, then kill. (Marking a word takes two clicks, because the first one shows its meaning. If this gate fails narrowly, look there first.)
    - **B**, 4 weeks after Pro launches: ≥10 paying customers. If not, kill or pivot.
    - **C**, month 6: ≥$300 MRR or ≥15% month-on-month growth. If not, maintenance mode or shut down.
 
 **Out of scope until users ask:** explain-a-line grammar, Netflix, mobile, other languages (German is the easy next one: no tokenizer or furigana needed), transcribing audio for videos with no captions, cloud sync, our own spaced-repetition reviews, accounts.
 
 ## Repo layout (critical files)
-- `extension/`
-  - `manifest.json` (MV3; youtube.com + API host permissions)
-  - `src/page-hook.ts`: the only file that touches YouTube internals, so breakage stays local
-  - `src/engine.ts`: pure logic (`parseJson3`, ported from `parse_json3` in `OLD/scripts/compare_subs.py`; `needsHelp`; line timing)
-  - `src/tokenizer.ts`, `src/content.ts` (reuses the overlay and sync approach from `OLD/tryout with youtube auto translate API/content.js`), `src/background.ts`, `src/options.html`
-  - `data/jlpt.json`
-  - built with esbuild, tested with vitest
+- `extension/`: built, see `CLAUDE.md` for what is where
 - `worker/`
   - `wrangler.toml`, `schema.sql`
   - `src/index.ts` (routes, quotas, spend)
   - `src/gemini.ts` (one function, `glossLines`; plain `fetch` to the REST API with a response schema, the same approach as `OLD/backend-python/gemini_client.py`; `MODEL`, `PROMPT_VERSION` and prices are constants in this file; the version-gated key copies the idea of `PIPELINE_VERSION` in `OLD/backend-python/cache.py`)
   - `src/paddle.ts` (webhook signature check, order lookup)
   - tested with vitest
-- `site/`: `index.html`, `privacy.html` and `terms.html` on Cloudflare Pages. I draft them; they aren't legal advice.
-- `CLAUDE.md`, `docs/PLAN.md`
+- `site/`: `privacy.html` (written), later `index.html` and `terms.html`, on Cloudflare Pages. I draft them; they aren't legal advice.
+- `CLAUDE.md`, `docs/PLAN.md`, `docs/STORE.md`
 
 ## Risks
 1. **YouTube changes break caption capture (likely, recurring).** All of it is isolated in `page-hook.ts`, with the DOM fallback ready.

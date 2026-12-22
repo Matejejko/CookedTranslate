@@ -1,39 +1,42 @@
 # CookedTranslate: notes for Claude sessions
 
-A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, where only the words above the learner's level get furigana and an in-context meaning. It's a paid product (freemium). **Read `docs/PLAN.md` first.** It covers the product, architecture, pricing, build order and the kill gates.
+A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, where only the words above the learner's level show their reading and an English meaning. It's a paid product (freemium). **Read `docs/PLAN.md` first.** It covers the product, architecture, pricing, build order and the kill gates.
 
 ## Status
-- Week 1 spike: **passed on real YouTube** for auto-generated JP captions (the player's json3 over XHR, plus the `tlang=en` copy). Manual captions are not yet confirmed.
-- Overlay v1 is done: Japanese captions start by themselves, a click on a word shows its JMdict entry and lets you mark it known (saved per dictionary form), furigana by JLPT kanji level, YouTube's English on hover or pause, and CC as the off switch. It passes `npm run e2e`.
-- **Not yet confirmed on real YouTube:** the auto-start. It relies on the player's undocumented functions. Waiting for the founder's test (README, "Tell the Claude session").
-- Next (weeks 2–4): study mode (auto-pause, replay line), a first-run level picker, then the `/v1/me` ping once `worker/` exists.
+- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, and English videos are left alone.
+- **Version 0.1.0 is built, not yet tried on real YouTube:** reading and meaning on the hard words by themselves, "Help me with this word" for any other word, cut-up words joined, the level question at the first start, the notice to refresh after an update. It passes `npm run e2e`, also from the unpacked ZIP.
+- **Not yet in the Chrome Web Store.** The founder does that with `docs/STORE.md`: "Unlisted" first, for 10 learners with the link.
+- Next: fix what the founder and the 10 learners report. Then `worker/` with the AI meanings and the `/v1/me` ping. Study mode (auto-pause, replay) only if the testers ask for it.
 
 ## Layout
 - `extension/`: TypeScript, bundled by esbuild into `extension/dist/` (gitignored), tested with vitest.
   - `src/page-hook.ts`: MAIN world. The only file allowed to touch YouTube internals: copies the player's captions, switches Japanese ones on, and sets `data-ct-off` on the player when the overlay must hide.
-  - `src/engine.ts`: pure logic only (no DOM or chrome APIs), including which entry a click shows (`findEntries`). Everything in it gets a unit test.
-  - `src/content.ts`: isolated world, the subtitle overlay and the word popup.
-  - `src/background.ts`: service worker that hosts the tokenizer (`@patdx/kuromoji`) and the dictionary (JMdict).
+  - `src/engine.ts`: pure logic only (no DOM or chrome APIs): which entry fits a word (`findEntries`), joining cut-up words (`units`), the text under a word (`shortMeaning`), who gets help (`needsHelp`). Everything in it gets a unit test.
+  - `src/content.ts`: isolated world, the subtitle overlay and its popup (word, level question, refresh notice). The line's height never depends on what it shows.
+  - `src/background.ts`: service worker that hosts the tokenizer (`@patdx/kuromoji`) and the dictionary (JMdict), and opens `about.html` after installing.
   - `build-words.mjs`: part of the build. Splits JMdict (npm `@johnmorrisdotca/jisho`) into 256 files in `dist/dict/words`.
-  - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores what clicks show), `test/e2e.cjs` (the real extension on a fake YouTube page).
+  - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores the entries and meanings), `test/e2e.cjs` (the real extension on the fake YouTube page of `test/fake-youtube.cjs`).
   - `data/jlpt-kanji.json`: Waller's JLPT kanji lists (CC BY; the credit string inside must stay).
-- `worker/`, `site/`: not started (weeks 4–8).
+  - `about.html` (how to use it, privacy, credits; also the toolbar popup) and `NOTICE.txt` (licences of bundled work). Both are part of the package.
+  - `store-images.cjs`: draws `icons/*.png` and the pictures in `docs/store/`. Run it when the overlay looks different.
+- `site/privacy.html`: the privacy policy the store links to. `worker/` and the landing page: not started.
 - `OLD/`: the abandoned Python audio pipeline and early prototypes. Reference only; don't build on it.
 
 ## Commands (run in `extension/`)
-`npm install`, `npm test`, `npm run check` (tsc), `npm run build`, then `npm run e2e` (lookup score and browser check, about 40 s; it tests the build in `dist/`)
+- `npm install`, `npm test`, `npm run check` (tsc), `npm run build`, then `npm run e2e` (word scores and browser check, about 40 s; it tests the build in `dist/`)
+- `npm run zip`: a fresh build, packed as `cookedtranslate.zip` for the store. Unpack it somewhere and run `EXTENSION=<that folder> node test/e2e.cjs`: a file missing in the ZIP shows up there.
+- `node test/e2e.cjs <folder>` also saves screenshots.
 
 ## Rules
 - Never put API keys or secrets in the extension. The Gemini key lives only in Worker secrets.
 - Everything from the page (postMessage data, caption text) is untrusted: parse it defensively and render it with `textContent`.
 - The server must never receive video IDs or URLs. That's a privacy promise in the plan.
+- Before the extension saves or sends anything new, `site/privacy.html`, `about.html` and the privacy answers in `docs/STORE.md` change.
 - Keep to the plan's current milestone. "Out of scope until users ask" means no.
-- A word that shows the wrong meaning: add it to the list in `test/lookup.mjs` first, then fix the ranking or add it to `INSTEAD` in `engine.ts`.
+- A wrong word: add its sentence to the list in `test/lookup.mjs` first. Then fix it in `engine.ts`: wrong meaning → `USUAL`, wrong reading → `SAID` (always) or `SAID_WHERE` (only next to certain words), wrong entry → the ranking or `INSTEAD`. These tables are written by hand and nobody fluent has checked them yet, so a tester with good Japanese overrules them.
 
-## Before the first Chrome Web Store release
-- Third-party notices in the package and on an about page: kuromoji (Apache-2.0), the IPADIC dictionary's licence, JMdict in the EDRDG's wording (README, Credits), and Waller's credit wherever levels are shown.
-- At every release, update `@johnmorrisdotca/jisho`: the EDRDG's licence asks for regular dictionary updates.
-- Drop "(dev)" from the manifest name and write the store listing's paywall disclosure.
+## At every store release
+The steps are at the end of `docs/STORE.md`. The dictionary update in there isn't optional: the EDRDG's licence asks for regular ones. New bundled code or data needs its licence in `NOTICE.txt`. Once something costs money, the store description has to say so.
 
 ## Limits of a cloud session
-- The cloud container can't reach youtube.com. `npm run e2e` runs the real unpacked extension on a fake YouTube page in Playwright's Chromium. When real YouTube turns out to behave differently, teach the fake player in `test/e2e.cjs` to do the same, then fix the code. The founder runs the real-YouTube checks in Chrome.
+- The cloud container can't reach youtube.com. `npm run e2e` runs the real unpacked extension on a fake YouTube page in Playwright's Chromium. When real YouTube turns out to behave differently, teach the fake player in `test/fake-youtube.cjs` to do the same, then fix the code. The founder runs the real-YouTube checks in Chrome.
