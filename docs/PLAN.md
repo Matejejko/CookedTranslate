@@ -40,9 +40,9 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 ```
 
 **What runs locally for free (the free tier):**
-- kuromoji (Apache-2.0, with the IPADIC dictionary bundled in the extension) gives the surface form, reading (for furigana), dictionary form and part of speech.
-- A JLPT word list (Waller lists, CC-BY; verify the licence) maps each dictionary form to a level from N5 to N1.
-- One pure, unit-tested rule decides which words get help: it's a content word (not a particle, auxiliary, name or number), and it isn't in `known`, and it's either in `unknown` or harder than your level or on no JLPT list.
+- kuromoji (`@patdx/kuromoji`, Apache-2.0, with the IPADIC dictionary bundled in the extension) runs in the background service worker and gives the surface form, reading (for furigana) and dictionary form.
+- A JLPT **kanji** list (Jonathan Waller's, CC BY, 2,211 kanji in `extension/data/jlpt-kanji.json`) maps each kanji to a level from N5 to N1. *Changed from a word list:* furigana is only about reading kanji, no clean-licence word list exists on npm, and the kanji list is 7 KB.
+- One pure, unit-tested rule decides which words get furigana: the word has kanji, isn't in `known`, and is either in `unknown` or contains a kanji above your level (or on no list). Marks are kept per dictionary form, so 行っ and 行きます share one.
 - The full English line comes from YouTube's own translated track (the `tlang=en` copy), which costs $0.
 
 **What runs on the server (Pro, and 1 AI video/day for free users):**
@@ -109,7 +109,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 1. **Week 1: setup and spike.**
    - Move `backend/` and `scripts/` into `OLD/` (done).
    - Add `CLAUDE.md` and `docs/PLAN.md` (this plan), so every future session picks up where the last one stopped.
-   - Spike: capture json3 for a manual-caption JP video and an auto-caption one, plus the `tlang=en` copy.
+   - Spike: capture json3 for a manual-caption JP video and an auto-caption one, plus the `tlang=en` copy. **Passed on real YouTube for auto-captions** (320 JP lines over XHR, 392 EN lines; the tracks don't pair 1:1, so each is timed to the video on its own). Manual captions not yet confirmed.
    - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
    - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
 2. **Weeks 2–4: free MVP.**
