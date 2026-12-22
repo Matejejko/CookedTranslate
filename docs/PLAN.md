@@ -8,14 +8,14 @@ The old idea (translating YouTube audio with a Python server, now in `OLD/`) is 
 The old Weekend-1 gate ("is Gemini better than YouTube's translation?") is obsolete. The product is now a learning interface, not a better translator.
 
 ## Straight talk (read before anything else)
-- **The market is crowded and cheap.** Migaku costs about $10/mo and owns serious JP learners (pitch accent, Anki). Language Reactor is about $5/mo with a huge free base. Trancy is about $3.50/mo with AI grammar and mobile apps. asbplayer and Yomitan are free. No feature here is a moat; any of them can copy it in a month. A solo dev can only win on a sharp niche, speed, and showing up in learner communities.
+- **The market is crowded and cheap.** Migaku costs about $10/mo and owns serious JP learners (pitch accent, Anki). Language Reactor is about $5/mo with a huge free base. Trancy is about $3.50/mo with AI grammar and mobile apps. asbplayer and Yomitan are free. [Subling](https://github.com/dynnx/subling) and [Hakku](https://github.com/JoshiMinh/Hakku) are free, open source, and already look up words in YouTube subtitles, so a dictionary popup is the entry ticket, not a reason to pay. No feature here is a moat; any of them can copy it in a month. A solo dev can only win on a sharp niche, speed, and showing up in learner communities.
 - **"We'll automate marketing" is the hole in this plan.** Bots posting or commenting in Reddit and Discord is spam: you get banned, and in a niche this small you get a reputation. Fake reviews break Chrome Web Store policy and consumer law. Production can be automated (demo clips, share cards, affiliate tracking). Talking to learners and creators can't, and it's at least half of your 5–10 h.
 - **"You do the work" has limits.** I write code in sessions you start. I don't run on my own, and I don't remember anything between sessions (the repo docs fix that). I can't create accounts, pass Paddle or Chrome Web Store verification, or open YouTube from this container. You're the founder: accounts, money, testing, customers.
 - **Talk to 10 learners before the paywall exists.** The product must be shaped by their pain, not by guesses.
 - **Money reality.** Net is about $4 per Pro user per month (see below). $1,000/mo means about 250 Pro users, which at an assumed ~3% conversion means about 8,000 monthly active users. Most indie extensions never get there. The gates below make sure you lose weeks, not years.
 
 ## The product (one sentence)
-**Japanese subtitles that level up with you.** Only the words above your level get furigana and an in-context English meaning. Click a word you know and its help disappears. The full English line shows only when you ask for it.
+**Japanese subtitles that level up with you.** Only the words above your level get furigana and an in-context English meaning. Click a word for its meaning; mark it as known and its help disappears. The full English line shows only when you ask for it.
 
 Why this idea:
 - It's the "translation in a learning way" brief taken literally: the translation fades as you learn (comprehensible input, i+1).
@@ -28,8 +28,9 @@ YouTube tab
  ├─ page-hook.ts   (MAIN world, document_start) wraps fetch/XHR and captures the player's own
  │                 /api/timedtext json3 response; the player already attached YouTube's PO token,
  │                 so there is no bot wall. Then re-fetches the same URL + &tlang=en (same-origin).
+ │                 Switches the player's Japanese captions on when the video is in Japanese.
  ├─ content.ts     parse json3 → lines → tokenize (kuromoji, runs locally) → user model → overlay
- └─ background.ts  storage, API calls
+ └─ background.ts  tokenizer, dictionary, API calls
         │  Pro, or the free "1 AI video/day": lines + content-word lemmas
         ▼
 Cloudflare Worker  /v1/gloss  /v1/me  /v1/restore  /v1/webhooks/paddle
@@ -41,6 +42,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 
 **What runs locally for free (the free tier):**
 - kuromoji (`@patdx/kuromoji`, Apache-2.0, with the IPADIC dictionary bundled in the extension) runs in the background service worker and gives the surface form, reading (for furigana) and dictionary form.
+- JMdict (CC BY-SA 4.0, credited to the EDRDG) answers clicks on a word: reading and meanings, offline, in about 10 ms. All 264,000 rows are bundled, because the "common words" subset misses too much YouTube slang. It adds 14 MB, for about 33 MB in total. The right entry comes first for about 90% of clicks (`extension/test/lookup.mjs`).
 - A JLPT **kanji** list (Jonathan Waller's, CC BY, 2,211 kanji in `extension/data/jlpt-kanji.json`) maps each kanji to a level from N5 to N1. *Changed from a word list:* furigana is only about reading kanji, no clean-licence word list exists on npm, and the kanji list is 7 KB.
 - One pure, unit-tested rule decides which words get furigana: the word has kanji, isn't in `known`, and is either in `unknown` or contains a kanji above your level (or on no list). Marks are kept per dictionary form, so 行っ and 行きます share one.
 - The full English line comes from YouTube's own translated track (the `tlang=en` copy), which costs $0.
@@ -66,7 +68,8 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 | | Free | Pro |
 |---|---|---|
 | Price | $0 | **$6/mo or $48/yr** (tax-exclusive). At launch: "founding lifetime" at $59, capped at 100 seats |
-| Graded JP subs + furigana by level, known-word clicks | ✓ | ✓ |
+| Graded JP subs + furigana by level, known words | ✓ | ✓ |
+| Dictionary meaning on click (JMdict, offline) | ✓ | ✓ |
 | Study mode (auto-pause at line end, replay line) | ✓ | ✓ |
 | Full English line | YouTube's translation | AI translation |
 | In-context AI meanings under unknown words | 1 video/day | ✓ (fair use) |
@@ -113,7 +116,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
    - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
    - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
 2. **Weeks 2–4: free MVP.**
-   - Overlay, furigana by level, level picker, known-word clicks, study mode, YouTube SPA navigation, `/v1/me` ping.
+   - Overlay, furigana by level, level picker, dictionary on click, known words, study mode, YouTube SPA navigation, `/v1/me` ping.
    - Submit to the Chrome Web Store, free and with no paywall yet.
    - You: 30 min/week on real YouTube using the test checklist.
 3. **Weeks 4–6: Worker and AI.**
@@ -123,7 +126,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
    - Paddle sandbox, then live: webhook, restore, Anki CSV export, founding lifetime.
    - Public launch, creator outreach, clip generator.
 5. **Gates.** These numbers are my judgment calls; agree to them now, not later.
-   - **A**, 4 weeks after the store goes live: ≥100 weekly active installs, and ≥25% of them have marked ≥20 words. If not, interview users, fix one thing, re-test once, then kill.
+   - **A**, 4 weeks after the store goes live: ≥100 weekly active installs, and ≥25% of them have marked ≥20 words. If not, interview users, fix one thing, re-test once, then kill. (Marking a word takes two clicks, because the first one shows its meaning. If this gate fails narrowly, look there first.)
    - **B**, 4 weeks after Pro launches: ≥10 paying customers. If not, kill or pivot.
    - **C**, month 6: ≥$300 MRR or ≥15% month-on-month growth. If not, maintenance mode or shut down.
 
