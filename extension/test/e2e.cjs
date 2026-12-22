@@ -1,16 +1,14 @@
-// Checks the built extension in a real browser, on a fake YouTube page, because a cloud session can't reach youtube.com.
-// Run it after `npm run build`. Needs Playwright with its Chromium, which cloud sessions have.
-// `node test/e2e.cjs <folder>` also saves screenshots there.
-const { chromium } = require("playwright");
-const { mkdtempSync, rmSync } = require("node:fs");
-const { tmpdir } = require("node:os");
+// Checks the built extension in a real browser, on a fake YouTube page. Run it after `npm run build`.
+// `node test/e2e.cjs <folder>` also saves screenshots there. EXTENSION=<folder> checks another copy, such as the unpacked ZIP.
 const path = require("node:path");
+const { json3, page, withExtension } = require("./fake-youtube.cjs");
 
-const json3 = (lines) => JSON.stringify({ events: lines.map(([from, to, t]) => ({ tStartMs: from * 1000, dDurationMs: (to - from) * 1000, segs: [{ utf8: t }] })) });
 const japanese = json3([
   [0, 9, "昨日は一人で映画を見に行った"],
   [9, 12, "ちょっと待ってください"],
   [12, 20, "今日は天気がとても良かったので友達と一緒に公園まで散歩してからおいしいラーメンを食べに行きました"],
+  [20, 26, "目を覚ましてから洗濯物を干した。"],
+  [26, 32, "朝は洗濯、昼は料理、夜は映画。"],
 ]);
 const english = json3([
   [3, 6, "Yesterday I went"],
@@ -18,78 +16,14 @@ const english = json3([
   [12, 20, "The weather was so nice today that I walked to the park with a friend and then had some tasty ramen"],
 ]);
 
-// Runs in the page. Behaves like YouTube's player where it's awkward: an ad first, a track list that comes late,
-// captions off, English when they're switched on, and nothing happens when the current track is picked again.
-// On the second video toggleSubtitlesOn is broken, and a track can only be picked while captions are on.
-function fakePlayer() {
-  const auto = { languageCode: "ja", kind: "asr", vssId: "a.ja" }, made = { languageCode: "ja", vssId: ".ja" };
-  const videos = {
-    first: { title: "朝の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto] },
-    second: { title: "夜の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto, made] },
-    foreign: { title: "Morning walk", tracks: [{ languageCode: "en", kind: "asr", vssId: "a.en" }, made] },
-  };
-  const player = document.getElementById("movie_player"), button = player.querySelector(".ytp-subtitles-button");
-  const cached = new Set();
-  let id = "", ready = false, track = {}, last = {};
-  window.picks = []; // the tracks the extension picked
-  window.reached = []; // clicks and keys that got through the overlay to the player
-  for (const type of ["click", "dblclick", "mousedown", "keydown"]) player.addEventListener(type, (e) => e.target !== button && reached.push(type));
-  const show = (t) => {
-    track = t;
-    button.setAttribute("aria-pressed", String(!!t.vss_id));
-    if (!t.vss_id) return;
-    last = t;
-    if (cached.has(id + t.vss_id)) return; // the player keeps the files it has
-    cached.add(id + t.vss_id);
-    const x = new XMLHttpRequest();
-    x.onload = () => x.responseText || cached.delete(id + t.vss_id);
-    x.open("GET", `/api/timedtext?v=${id}&lang=${t.languageCode}&kind=${t.kind ?? ""}&fmt=json3&pot=token`);
-    x.send();
-  };
-  const list = () => (ready ? videos[id].tracks.map(({ vssId, ...t }) => ({ ...t, vss_id: vssId })) : []);
-  player.getPlayerResponse = () => ({ videoDetails: { videoId: id, title: videos[id]?.title }, captions: { playerCaptionsTracklistRenderer: { captionTracks: videos[id]?.tracks } } });
-  player.getOption = (_, option) => (option === "tracklist" ? list() : track);
-  player.setOption = (_, option, t) => {
-    picks.push(t.vss_id ?? "none");
-    if (t.vss_id !== track.vss_id && (id !== "second" || track.vss_id)) show(t);
-  };
-  player.toggleSubtitlesOn = () => ready && !track.vss_id && id !== "second" && show(list()[0]);
-  button.onclick = () => show(track.vss_id ? {} : list().find((t) => t.vss_id === last.vss_id) ?? list()[0]);
-  window.pick = (vssId) => show(list().find((t) => t.vss_id === vssId)); // the viewer uses YouTube's own menu
-  window.open_ = (v, plays = true) => {
-    history.pushState({}, "", `/watch?v=${v}`); // the address changes before the player does
-    ready = false;
-    picks.length = 0;
-    show({});
-    setTimeout(() => (id = v), 300);
-    setTimeout(() => (ready = true), 1000);
-    if (plays) player.querySelector("video").play();
-  };
-  const n = 8000 * 60, le = (v, bytes) => Array.from({ length: bytes }, (_, i) => (v >> (8 * i)) & 255), s = (t) => [...t].map((c) => c.charCodeAt(0));
-  const header = [s("RIFF"), le(36 + n, 4), s("WAVEfmt "), le(16, 4), le(1, 2), le(1, 2), le(8000, 4), le(8000, 4), le(1, 2), le(8, 2), s("data"), le(n, 4)].flat();
-  player.querySelector("video").src = URL.createObjectURL(new Blob([new Uint8Array(header), new Uint8Array(n).fill(128)], { type: "audio/wav" })); // a minute of silence
-  window.endAd = () => {
-    player.classList.remove("ad-showing");
-    open_(new URLSearchParams(location.search).get("v"), false);
-  };
-}
-const page = `<!doctype html><meta charset="utf-8"><title>fake YouTube</title><link rel="icon" href="data:,"><style>
-body { margin: 0; background: #0f0f0f; }
-#movie_player { position: relative; width: 1280px; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(#6b8794, #2c3d35); }
-video { position: absolute; width: 100%; height: 100%; }
-.ytp-caption-window-container { position: absolute; bottom: 60px; width: 100%; text-align: center; color: #fff; }
-.ytp-chrome-bottom { position: absolute; bottom: 0; width: 100%; height: 56px; background: linear-gradient(transparent, #000a); }
-</style><div id="movie_player" class="ad-showing" tabindex="-1"><video></video>
-<div class="ytp-caption-window-container">YouTube's own captions</div>
-<div class="ytp-chrome-bottom"><button class="ytp-subtitles-button" aria-pressed="false">CC</button></div></div><script>(${fakePlayer})()</script>`;
-
 let failed = 0;
 const check = (ok, what, detail = "") => {
   console.log(ok ? `ok    ${what}` : `FAIL  ${what} ${JSON.stringify(detail)}`);
   if (!ok) failed++;
 };
 
-async function run(context, shots) {
+/** A tab with the first video, still in the ad, and what the checks do with it. */
+async function open(context) {
   const asked = {}; // caption requests per video
   await context.route("https://www.youtube.com/**", (route) => {
     const u = new URL(route.request().url());
@@ -99,22 +33,46 @@ async function run(context, shots) {
     asked[key] = (asked[key] ?? 0) + 1;
     route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") === "ja" ? japanese : english }); // the very first answer is empty
   });
+  const p = await context.newPage();
+  await p.setViewportSize({ width: 1280, height: 800 });
+  p.on("pageerror", (e) => check(false, "no error in the page", e.message));
+  await p.goto("https://www.youtube.com/watch?v=first");
+  const word = (text) => p.locator("#ct-box .ct-word").filter({ hasText: text }).first();
+  return {
+    p,
+    word,
+    line: p.locator("#ct-box .ct-jp"),
+    popup: p.locator("#ct-box .ct-pop"),
+    paused: () => p.evaluate(() => document.querySelector("video").paused),
+    pause: () => p.evaluate(() => document.querySelector("video").pause()),
+    play: () => p.evaluate(() => document.querySelector("video").play()),
+    /** Goes to this second, and waits for the line with this word. */
+    seek: async (t, text) => {
+      await p.evaluate((t) => { document.querySelector("video").currentTime = t; }, t);
+      await word(text).waitFor();
+    },
+    until: (what, f, arg) => p.waitForFunction(f, arg, { timeout: 15000 }).then(() => check(true, what), () => check(false, what)),
+  };
+}
+
+/** Changes show up within a frame or two, or later when two browsers share the machine: waits up to 3 seconds for this result. */
+async function soon(what, get, want) {
+  let got;
+  for (let i = 0; i < 30; i++) {
+    got = await get();
+    if (got === want) break;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  check(got === want, what, got);
+}
+
+async function oneVideo(context, shots) {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const stored = () => worker.evaluate(() => chrome.storage.local.get());
-  const tab = async () => {
-    const p = await context.newPage();
-    await p.setViewportSize({ width: 1920, height: 1080 });
-    p.on("pageerror", (e) => check(false, "no error in the page", e.message));
-    await p.goto("https://www.youtube.com/watch?v=first");
-    return p;
-  };
-  const p = await tab();
-  const line = p.locator("#ct-box .ct-jp"), popup = p.locator("#ct-box .ct-pop"), words = p.locator("#ct-box .ct-word");
-  const word = (text) => words.filter({ hasText: text }).first();
-  const paused = () => p.evaluate(() => document.querySelector("video").paused);
-  const seek = (t) => p.evaluate((t) => { document.querySelector("video").currentTime = t; }, t);
-  const play = () => p.evaluate(() => document.querySelector("video").play());
-  const until = (what, f, arg) => p.waitForFunction(f, arg, { timeout: 15000 }).then(() => check(true, what), () => check(false, what));
+  check(context.pages().some((x) => x.url().endsWith("/about.html")), "the about page opens after installing", context.pages().map((x) => x.url()));
+  const { p, line, popup, word, paused, pause, play, seek, until } = await open(context);
+  const shoot = async (name) => shots && (await p.locator("#movie_player").screenshot({ path: path.join(shots, `${name}.png`) }));
+  const button = (name) => popup.getByRole("button", { name });
 
   // Starting by itself
   await p.waitForTimeout(1500);
@@ -124,44 +82,118 @@ async function run(context, shots) {
   check((await p.evaluate(() => picks.length)) === 0, "nor before the video plays");
   await play();
   await until("Japanese subtitles start by themselves, although the first answer was empty", () => document.querySelector("#ct-box .ct-word"));
-  await p.evaluate(() => document.querySelector("video").pause());
   check(await p.locator(".ytp-caption-window-container").isHidden(), "YouTube's own captions make room");
 
-  // The Japanese line stays where it is
-  const boxes = [];
-  for (const t of [1, 4, 7]) {
-    await seek(t);
-    await p.waitForTimeout(200);
-    boxes.push(JSON.stringify([await line.boundingBox(), (await p.locator("#ct-box .ct-en").textContent()).length > 0]));
-  }
-  const [none, short, long] = boxes.map((b) => JSON.parse(b));
-  check(!none[1] && short[1] && long[1] && JSON.stringify(none[0]) === JSON.stringify(short[0]) && JSON.stringify(none[0]) === JSON.stringify(long[0]), "the line doesn't move with no, short and long English", boxes);
-  const heights = [];
-  for (const level of ["1", "6"]) {
-    await p.locator("#ct-box .ct-level").selectOption(level);
-    await p.waitForTimeout(100);
-    heights.push([await p.locator("#ct-box ruby").count(), (await line.boundingBox()).height]);
-  }
-  check(heights[0][0] < heights[1][0] && heights[0][1] === heights[1][1], "furigana don't make the line taller", heights);
-  check((await p.evaluate(() => document.activeElement.id)) === "movie_player", "after the level menu, keys go to the player again");
-  await p.locator("#ct-box .ct-level").selectOption("5");
+  // The question at the first start
+  await button("None yet").waitFor();
+  check(await paused(), "the first start asks which kanji you can read, and pauses for it");
+  await shoot("question");
+  await play();
+  await p.waitForTimeout(500);
+  check(!(await paused()) && (await popup.isVisible()), "it can wait, but stays");
+  await pause();
+  await word("映").click();
+  await button("I know this word").click();
+  await button("None yet").waitFor();
+  check((await stored()).known?.join() === "映画" && !("level" in (await stored())), "a mark made before is no answer", await stored());
+  await play();
+  await button("N5").click();
+  await soon("an answer is saved…", async () => (await stored()).level, 5);
+  check((await popup.isHidden()) && !(await paused()), "…and the video plays on");
+  await worker.evaluate(() => chrome.storage.local.set({ known: [] }));
+  await pause();
 
-  // Its size follows the player
+  // Reading and meaning, by themselves
+  const movie = word("映");
+  const setLevel = (n) => p.locator("#ct-box .ct-level").evaluate((e, n) => { e.value = n; e.dispatchEvent(new Event("change")); }, n);
+  await seek(1, "映");
+  await soon("映画 has its reading and meaning", () => movie.textContent(), "映画えいがmovie");
+  check((await word("一人").locator("*").count()) === 0, "一人, with easy kanji, has none");
+  await seek(21, "洗濯物");
+  const laundry = word("洗濯物");
+  check((await laundry.textContent()) === "洗濯物せんたくものlaundry", "洗濯物 is one word", await laundry.textContent());
+  await setLevel("4");
+  await soon("目を覚ます has a reading only over the hard kanji", () => word("覚").textContent(), "目を覚さましto wake up");
+
+  // The Japanese line stays where it is
+  await setLevel("6");
+  const box = async () => JSON.stringify(await line.boundingBox());
+  await seek(1, "映");
+  const place = await box();
+  for (const [t, start] of [[4, "Yesterday I went"], [7, "Yesterday I went to see"]]) {
+    await seek(t, "映");
+    await until(`English of ${start.length} letters or more comes`, (s) => document.querySelector("#ct-box .ct-en").textContent.startsWith(s), start);
+    check((await box()) === place, "…and the Japanese line doesn't move", [place, await box()]);
+  }
+  const heights = [];
+  for (const [level, help] of [["1", 0], ["6", 4]]) {
+    await p.locator("#ct-box .ct-level").selectOption(level);
+    await soon(`level ${level} shows ${help} meanings`, () => p.locator("#ct-box .ct-mean").count(), help);
+    heights.push((await line.boundingBox()).height);
+  }
+  check(heights[0] === heights[1], "readings and meanings don't make the line taller", heights);
+  check((await p.evaluate(() => document.activeElement.id)) === "movie_player", "after the level menu, keys go to the player again");
+
+  // Its size follows the player, and nothing overlaps, even with help on every word
   const sizes = [];
-  for (const width of [854, 1280, 1920]) {
+  for (const width of [640, 854, 1280, 1920]) {
     await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
     sizes.push(await line.evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize))));
-    if (!shots) continue;
-    for (const [t, name] of [[7, "short"], [13, "long"]]) {
-      await seek(t);
-      await p.waitForTimeout(150);
-      await word(t === 7 ? "行っ" : "友").click();
+    for (const [t, name, pick] of [[7, "short", "見"], [13, "long", "友"], [21, "laundry", "洗濯物"]]) {
+      await seek(t, pick);
+      const hits = await line.evaluate((e) => {
+        const out = [], line = e.getBoundingClientRect(), nodes = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        const texts = []; // where the letters are: their line box without the air above and below
+        while (nodes.nextNode()) {
+          const n = nodes.currentNode, r = document.createRange(), size = parseFloat(getComputedStyle(n.parentElement).fontSize);
+          r.selectNode(n);
+          for (const b of r.getClientRects()) {
+            const air = (b.height - size) / 2;
+            texts.push({ s: n.data, left: b.left, right: b.right, top: b.top + air, bottom: b.bottom - air });
+          }
+        }
+        texts.forEach((a, i) => {
+          if (a.left < line.left || a.right > line.right || a.top < line.top || a.bottom > line.bottom) out.push(`${a.s} sticks out`);
+          for (const b of texts.slice(i + 1))
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${a.s} over ${b.s}`);
+        });
+        return texts.length > 5 ? out : ["no text"];
+      });
+      check(!hits.length, `nothing overlaps at ${width} px, ${name} line`, hits);
+      if (!shots) continue;
+      await shoot(`${width}-${name}-all`);
+      await setLevel("5");
+      await p.waitForTimeout(300);
+      await shoot(`${width}-${name}`);
+      await word(pick).click();
       await popup.waitFor();
-      await p.locator("#movie_player").screenshot({ path: path.join(shots, `${width}-${name}.png`) });
+      await shoot(`${width}-${name}-popup`);
+      await setLevel("6");
     }
   }
-  check(sizes.join() === "19,28,42", "the text scales with the player", sizes);
+  check(sizes.join() === "18,19,28,42", "the text scales with the player", sizes);
+  await seek(27, "料理");
+  const alone = await line.evaluate((e) => {
+    const player = document.getElementById("movie_player"), bad = [];
+    for (let width = 160; width < 400; width += 8) {
+      player.style.width = `${width}px`;
+      const nodes = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      let row = 0; // the right end of the text before
+      while (nodes.nextNode()) {
+        const n = nodes.currentNode, r = document.createRange();
+        if (n.parentElement.closest("rt, .ct-mean")) continue;
+        r.setStart(n, 0);
+        r.setEnd(n, 1);
+        if (/^[、。]/.test(n.data) && r.getBoundingClientRect().left < row - 9) bad.push(width);
+        r.selectNode(n);
+        row = r.getBoundingClientRect().right;
+      }
+    }
+    return bad;
+  });
+  check(!alone.length, "no row starts with 、 or 。", alone);
   await p.evaluate(() => { document.getElementById("movie_player").style.width = ""; });
+  await setLevel("5");
 
   // Clicking words
   const explains = async (text, ...expected) => {
@@ -169,34 +201,33 @@ async function run(context, shots) {
     await popup.waitFor();
     const shown = await popup.textContent();
     check((await paused()) && expected.every((e) => shown.includes(e)), `a click on ${text} pauses and shows ${expected.join(", ")}`, shown);
-    if (shots) await p.locator("#movie_player").screenshot({ path: path.join(shots, `${text}.png`) });
   };
-  await seek(1);
+  await seek(1, "映");
   await play();
-  await p.waitForTimeout(200);
-  await explains("行っ", "行く【いく】", "to go");
+  await explains("行っ", "見に行く【みにいく】", "to go to see");
   await explains("一", "一人【ひとり】", "one person");
   await play();
-  await p.waitForTimeout(100);
-  check(await popup.isHidden(), "playing closes the popup");
-  await seek(9.5);
-  await p.waitForTimeout(100);
-  await explains("ちょっと", "a little");
-  check(!(await popup.getByRole("button").count()), "a kana word has nothing to mark");
+  await soon("playing closes the popup", () => popup.isHidden(), true);
+  await pause();
+  await seek(21, "洗濯物");
+  await laundry.click({ position: { x: (await laundry.boundingBox()).width - 6, y: 40 } });
+  check((await popup.textContent()).includes("洗濯物【せんたくもの】"), "a click on the end of 洗濯物 explains all of it", await popup.textContent());
 
-  await seek(1);
+  // Marks
+  await seek(1, "映");
   await play();
-  await p.waitForTimeout(100);
-  const movie = word("映");
-  check((await movie.locator("rt").count()) === 1, "映画 has furigana at the start");
   await movie.click();
-  await popup.getByRole("button", { name: "I know this word" }).click();
-  await p.waitForTimeout(200);
-  check(!(await paused()) && !(await movie.locator("rt").count()), "'I know this word' plays on and hides the furigana");
-  check((await stored()).known?.join() === "映画", "…and is saved", await stored());
+  await button("I know this word").click();
+  await soon("'I know this word' hides reading and meaning…", () => movie.textContent(), "映画");
+  check(!(await paused()) && (await stored()).known.join() === "映画", "…is saved, and plays on", await stored());
+  await pause();
+  await seek(9.5, "ちょっと");
+  await word("ちょっと").click();
+  await button("Help me with this word").click();
+  await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little");
 
   // Nothing gets through to the player
-  await p.evaluate(() => document.querySelector("video").pause());
+  await seek(1, "映");
   await word("行っ").dblclick();
   await popup.click();
   await line.click({ position: { x: 3, y: 3 } });
@@ -204,19 +235,43 @@ async function run(context, shots) {
   check((await p.evaluate(() => reached.length)) === 0, "no click, double-click or key in the overlay reaches the player", await p.evaluate(() => reached));
 
   // Two tabs
-  const other = await tab();
-  await other.evaluate(() => { endAd(); document.querySelector("video").play(); });
-  const theirs = other.locator("#ct-box .ct-word").filter({ hasText: "昨" });
-  await theirs.click({ timeout: 15000 });
-  await other.locator("#ct-box .ct-mark").click();
+  const other = await open(context);
+  await other.p.evaluate(() => { endAd(); document.querySelector("video").play(); });
+  await other.word("昨").click({ timeout: 15000 });
+  await other.p.locator("#ct-box .ct-mark").click();
+  check(!(await other.paused()), "a second tab doesn't ask for the level again");
   await p.bringToFront();
-  await p.waitForTimeout(200);
+  await soon("a mark made there shows here", () => word("昨").textContent(), "昨日");
   await movie.click();
-  await popup.getByRole("button", { name: "Show its reading" }).click();
-  await p.waitForTimeout(200);
+  await button("Help me with this word").click();
+  await soon("'Help me with this word' brings reading and meaning back", () => movie.textContent(), "映画えいがmovie");
   const { known, unknown } = await stored();
-  check(known.length + unknown.length === 2, "marks made in two tabs both survive", { known, unknown });
-  await other.close();
+  check(known.join() === "昨日" && unknown.join() === "ちょっと,映画", "marks made in two tabs all survive", { known, unknown });
+}
+
+async function moreVideos(context) {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await worker.evaluate(() => chrome.storage.local.set({ level: 5 }));
+  const { p, line, popup, word, play, seek, until } = await open(context);
+  await p.evaluate(() => endAd());
+  await play();
+  await until("no question when the level is known", () => document.querySelector("#ct-box .ct-mean") && document.querySelector("#ct-box .ct-pop").hidden);
+
+  // Meanings are there as soon as the next line is
+  await p.evaluate(() => {
+    window.late = [];
+    let before = "";
+    const look = () => {
+      const now = document.querySelector("#ct-box .ct-jp");
+      if (now.textContent !== before) late.push([(before = now.textContent), now.querySelectorAll(".ct-word").length]);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await seek(8, "映");
+  await until("the next line comes", () => document.querySelector("#ct-box .ct-jp").textContent.includes("待"));
+  const late = await p.evaluate(() => window.late);
+  check(late.length === 2 && late[1][1] > 0, "…with its words from the start", late);
 
   // The off switch
   const hidden = async (what) => {
@@ -224,6 +279,7 @@ async function run(context, shots) {
     check((await line.isHidden()) && (await p.locator(".ytp-caption-window-container").isVisible()), what);
   };
   const cc = p.locator(".ytp-subtitles-button");
+  await seek(1, "映");
   await cc.click();
   await hidden("CC off removes the overlay, and it stays away");
   await cc.click();
@@ -234,26 +290,26 @@ async function run(context, shots) {
   // Other videos
   await p.evaluate(() => open_("second"));
   await until("the next video starts by itself, with the subtitles its creator made", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden]) .ct-word"));
-  await p.evaluate(() => open_("first"));
-  await p.waitForTimeout(4500);
-  check((await p.evaluate(() => picks.join())) === "a.ja" && (await line.isVisible()), "going back to a video picks its subtitles once", await p.evaluate(() => picks));
   await p.evaluate(() => open_("foreign"));
   await p.waitForTimeout(4000);
   check((await p.evaluate(() => picks.length)) === 0 && (await line.isHidden()), "an English video is left alone");
+  await p.evaluate(() => open_("first"));
+  await p.waitForTimeout(4500);
+  check((await p.evaluate(() => picks.join())) === "a.ja" && (await line.isVisible()), "going back to a video picks its subtitles once", await p.evaluate(() => picks));
+
+  // Chrome updates the extension while the page is open
+  await seek(1, "映");
+  await worker.evaluate(() => chrome.runtime.reload()).catch(() => {}); // the worker is gone before it can answer
+  await until("after an update, the page asks to be refreshed", () => /Refresh the page/.test(document.querySelector("#ct-box .ct-pop:not([hidden])")?.textContent));
+  await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
+  await until("…and still shows the subtitles", () => document.querySelector("#ct-box .ct-jp").textContent.includes("洗濯物"));
 }
 
 (async () => {
-  const profile = mkdtempSync(path.join(tmpdir(), "cookedtranslate-"));
-  const extension = path.join(__dirname, "..");
-  const context = await chromium.launchPersistentContext(profile, {
-    channel: "chromium", // the full browser: the headless shell can't load extensions
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--autoplay-policy=no-user-gesture-required",
-      "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"], // nothing leaves this machine
-  });
-  context.setDefaultTimeout(8000);
-  await run(context, process.argv[2]).catch((e) => check(false, "the check ran to its end", e.message.split("\n").slice(0, 6).join(" ")));
-  await context.close();
-  rmSync(profile, { recursive: true, force: true });
+  const extension = path.resolve(process.env.EXTENSION ?? path.join(__dirname, ".."));
+  const run = (part, name) =>
+    withExtension(extension, (context) => part(context, process.argv[2])).catch((e) => check(false, `${name} ran to its end`, e.message.split("\n").slice(0, 6).join(" ")));
+  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos")]);
   console.log(failed ? `${failed} FAILED` : "all passed");
   process.exit(failed ? 1 : 0);
 })();

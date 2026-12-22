@@ -1,7 +1,7 @@
 // Service worker: one Japanese tokenizer (kuromoji + IPADIC) and one dictionary (JMdict) for all tabs,
 // so each YouTube tab doesn't load its own 18 MB.
 import { TokenizerBuilder, type LoaderConfig } from "@patdx/kuromoji";
-import { findEntries, shardsFor, toWord, type Entry, type Word } from "./engine";
+import { canLookUp, findEntries, shardsFor, toWords, type Entry, type Word } from "./engine";
 
 type Tokenizer = Awaited<ReturnType<TokenizerBuilder["build"]>>;
 
@@ -21,24 +21,32 @@ let tokenizer: Promise<Tokenizer> | undefined;
 async function tokenize(lines: string[]): Promise<Word[][]> {
   try {
     const t = await (tokenizer ??= new TokenizerBuilder({ loader }).build());
-    return lines.map((l) => t.tokenize(l).map(toWord));
+    return lines.map((l) => toWords(t.tokenize(l)));
   } catch (e) {
     tokenizer = undefined; // let the next video retry
     throw e;
   }
 }
 
-async function lookUp(words: Word[], i: number): Promise<Entry[]> {
-  const texts = await Promise.all(shardsFor(words[i]!).map(async (n) => (await gunzip(`words/${n}.gz`)).text()));
-  return findEntries(texts.flatMap((t) => t.split("\n")), words, i);
+/** What each word of a line can mean: nothing for grammar and symbols. */
+async function lookUp(words: Word[]): Promise<Entry[][]> {
+  const shards = words.map((w) => (canLookUp(w) ? shardsFor(w) : []));
+  const files = new Map<number, string[]>();
+  const read = async (n: number) => files.set(n, (await (await gunzip(`words/${n}.gz`)).text()).split("\n"));
+  await Promise.all([...new Set(shards.flat())].map(read));
+  return shards.map((list, i) => (list.length ? findEntries(list.flatMap((n) => files.get(n)!), words, i) : []));
 }
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("about.html") });
+});
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   const work =
     msg?.type === "tokenize" && Array.isArray(msg.lines)
       ? tokenize(msg.lines.map(String))
       : msg?.type === "lookup" && Array.isArray(msg.words)
-        ? lookUp(msg.words, msg.i)
+        ? lookUp(msg.words)
         : undefined;
   if (!work) return;
   work.then(

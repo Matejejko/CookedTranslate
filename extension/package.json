@@ -6,7 +6,8 @@
     "build": "esbuild src/page-hook.ts src/content.ts src/background.ts --bundle --outdir=dist --target=chrome120 && rm -rf dist/dict && cp -r node_modules/@patdx/kuromoji/dict dist/dict && node build-words.mjs",
     "test": "vitest run",
     "check": "tsc",
-    "e2e": "node test/lookup.mjs && node test/e2e.cjs"
+    "e2e": "node test/lookup.mjs && node test/e2e.cjs",
+    "zip": "npm run build && python3 -m zipfile -c cookedtranslate.zip manifest.json about.html NOTICE.txt icons dist"
   },
   "devDependencies": {
     "@johnmorrisdotca/jisho": "^2.12.0",

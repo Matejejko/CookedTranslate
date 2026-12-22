@@ -1,8 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "CookedTranslate (dev)",
-  "version": "0.0.3",
-  "description": "Dev build: Japanese YouTube subtitles with furigana only above your level.",
+  "name": "CookedTranslate: Japanese Subtitles at Your Level",
+  "version": "0.1.0",
+  "description": "Japanese YouTube subtitles that level up with you: readings and meanings only for the words above your level.",
+  "minimum_chrome_version": "120",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "about.html" },
   "permissions": ["storage"],
   "background": {
     "service_worker": "dist/background.js"
