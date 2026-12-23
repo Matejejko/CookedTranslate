@@ -115,7 +115,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
    - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
    - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
 2. **Weeks 2–4: free MVP.**
-   - Overlay, reading and meaning by level, level question, dictionary on click, known words, YouTube SPA navigation: built (version 0.1.0).
+   - Overlay, reading and meaning by level, level question, dictionary on click, known words, settings behind the toolbar icon, YouTube SPA navigation: built (version 0.1.1).
    - In the Chrome Web Store as "Unlisted" ([STORE.md](STORE.md)), free and with no paywall yet, for **10 learners with the link**.
    - It goes public when at least 5 of the 10 used it on 3 or more days of their first week without a reminder, and the most common confusion is fixed.
    - Study mode (auto-pause at the end of a line, replay) only if the testers ask for it: Language Reactor has it for free.

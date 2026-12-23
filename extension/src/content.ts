@@ -1,5 +1,5 @@
 // Isolated world: the subtitle overlay. Words above the learner's level get their reading above and their meaning
-// below, a click on a word explains it, and YouTube's English line shows on hover or pause.
+// below, a click on a word explains it, and YouTube's English line shows on hover, on pause or always.
 import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
@@ -26,19 +26,23 @@ const levels = kanjiLevels(jlpt);
 const jp = new Map<string, JpLine[]>(); // video id -> Japanese caption lines
 const en = new Map<string, Line[]>(); // video id -> YouTube's English translation
 const me: Learner = { level: 5, known: new Set(), unknown: new Set() };
+const prefs = { english: false, meanings: true, size: 1 }; // the other settings; english: always, not only on hover and pause
 let loaded = false; // until stored marks arrive, saving would overwrite them with nothing
 let answered = false; // the learner has told us their level
-let version = 0; // bumped to redraw the Japanese line: words arrived, a mark or the level changed
+let version = 0; // bumped to redraw the Japanese line: words arrived, a mark or a setting changed
 
-/** Takes over what is stored: at the start, and whenever any tab saves, so tabs don't overwrite each other's marks. */
+/** Takes over what is stored: at the start, and whenever the settings window or any tab saves, so tabs don't overwrite each other's marks. */
 function apply(s: Record<string, unknown>): void {
   if (typeof s.level === "number") [me.level, answered] = [s.level, true];
+  if (typeof s.english === "boolean") prefs.english = s.english;
+  if (typeof s.meanings === "boolean") prefs.meanings = s.meanings;
+  if (typeof s.size === "number") prefs.size = s.size;
   if (Array.isArray(s.known)) me.known = new Set(s.known);
   if (Array.isArray(s.unknown)) me.unknown = new Set(s.unknown);
   version++;
 }
 
-chrome.storage.local.get(["level", "known", "unknown"]).then((s) => {
+chrome.storage.local.get().then((s) => {
   apply(s);
   loaded = true;
 });
@@ -53,12 +57,6 @@ function save(): void {
   version++;
   if (!loaded || !connected()) return;
   chrome.storage.local.set({ ...(answered && { level: me.level }), known: [...me.known], unknown: [...me.unknown] });
-}
-
-function setLevel(level: number): void {
-  me.level = level;
-  answered = true;
-  save();
 }
 
 /** Asks the service worker. */
@@ -110,19 +108,20 @@ function look(line: JpLine | undefined): void {
   );
 }
 
-// Sizes are in cqw (1% of the player's width), so the text scales with the player, not the browser window.
+// Sizes are in cqw (1% of the player's width), so the text scales with the player, not the browser window. --z is the text size setting.
 const style = document.createElement("style");
 style.textContent = `
-#ct-box { position: absolute; left: 0; right: 0; bottom: max(18%, 112px); z-index: 60; container-type: inline-size;
-  display: flex; justify-content: center; pointer-events: none;
+#ct-box { --z: 1; position: absolute; inset: 0 0 max(18%, 112px); z-index: 60; container-type: inline-size; pointer-events: none;
+  display: flex; flex-direction: column-reverse; align-items: center; /* from the bottom up: the line, then the popup in the room that's left */
   font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; }
 #ct-box[hidden] { display: none; }
 #ct-box .ct-wrap { position: relative; max-width: 90%; pointer-events: auto; }
 #ct-box .ct-jp { padding: 0 14px; border-radius: 6px; background: rgba(8, 8, 8, 0.78); color: #fff;
   --m: max(12px, 0.44em); /* size of the meanings */
-  font-size: clamp(18px, 2.2cqw, 42px); line-height: calc(1.8em + var(--m) * 1.3); text-align: center; } /* always room for both */
+  font-size: calc(clamp(18px, 2.2cqw, 42px) * var(--z)); line-height: calc(1.8em + var(--m) * 1.3); text-align: center; } /* always room for both */
+#ct-box.ct-bare .ct-jp { --m: max(7px, 0.3em); } /* without meanings: just enough that a reading doesn't move the line */
 #ct-box .ct-jp:empty, #ct-box .ct-en:empty { display: none; }
-#ct-box rt { font-size: 0.5em; line-height: 1; color: #ffd54f; }
+#ct-box rt { font-size: max(9px, 0.5em); line-height: 1; color: #ffd54f; }
 #ct-box .ct-word { all: unset; cursor: pointer; border-radius: 3px; }
 #ct-box .ct-word:hover { background: rgba(255, 255, 255, 0.15); }
 #ct-box .ct-word.ct-picked { background: rgba(255, 213, 79, 0.35); }
@@ -130,18 +129,15 @@ style.textContent = `
 #ct-box .ct-mean { box-sizing: border-box; height: 1.3em; margin-top: -1.3em; max-width: 11em; padding: 0 0.3em; color: #b9d7ea;
   font-size: var(--m); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #ct-box .ct-keep { white-space: nowrap; }
-/* The next three hang off the Japanese line without taking up space, so they can't move it. */
+/* The English line hangs off the Japanese one without taking up space, so it can't move it. */
 #ct-box .ct-en { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90cqw;
   box-sizing: border-box; padding: 2px 10px; border-radius: 4px; background: rgba(8, 8, 8, 0.65); color: #e8e8e8;
-  font-size: clamp(13px, 1.4cqw, 26px); line-height: 1.4; text-align: center; visibility: hidden; }
-#ct-box .ct-wrap:hover .ct-en, #ct-box.ct-paused .ct-en { visibility: visible; }
-#ct-box .ct-level { position: absolute; right: 0; bottom: 100%; font-size: 12px; opacity: 0; }
-#ct-box .ct-wrap:hover .ct-level, #ct-box .ct-level:focus { opacity: 1; }
-#ct-box .ct-wrap:has(.ct-pop:not([hidden])) .ct-level { visibility: hidden; } /* or it peeks out from under the popup */
-#ct-box .ct-pop { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box;
-  width: max-content; max-width: min(90cqw, 30em); max-height: min(30cqw, 50vh); overflow-y: auto; overscroll-behavior: contain;
+  font-size: calc(clamp(13px, 1.4cqw, 26px) * var(--z)); line-height: 1.4; text-align: center; visibility: hidden; }
+#ct-box .ct-wrap:hover .ct-en, #ct-box.ct-paused .ct-en, #ct-box.ct-english .ct-en { visibility: visible; }
+#ct-box .ct-pop { box-sizing: border-box; pointer-events: auto;
+  width: max-content; max-width: min(90cqw, 30em); max-height: 30cqw; overflow-y: auto; overscroll-behavior: contain;
   margin-bottom: 6px; padding: 10px 14px; border-radius: 8px; background: #1c1c1e; color: #f1f1f1;
-  font-size: clamp(13px, 1.3cqw, 20px); line-height: 1.45; text-align: left; }
+  font-size: calc(clamp(13px, 1.3cqw, 20px) * var(--z)); line-height: 1.45; text-align: left; }
 #ct-box .ct-pop > b { font-size: 1.3em; }
 #ct-box .ct-pop ol { margin: 2px 0 0; padding: 0 0 0 1.5em; list-style: decimal; }
 #ct-box .ct-also { margin-top: 4px; color: #bdbdbd; }
@@ -173,31 +169,13 @@ function button(className: string, onClick: (b: HTMLButtonElement) => void, ...c
 }
 
 function makeOverlay() {
-  const level = el("select", "ct-level");
-  level.setAttribute("aria-label", "Your JLPT kanji level: words with harder kanji get their reading and meaning");
-  level.title = jlpt.credit;
-  for (const [value, label] of [
-    [6, "I can't read kanji yet"],
-    [5, "I know N5 kanji"],
-    [4, "I know N4 kanji"],
-    [3, "I know N3 kanji"],
-    [2, "I know N2 kanji"],
-    [1, "I know N1 kanji"],
-  ] as const) {
-    level.add(new Option(label, String(value)));
-  }
-  level.addEventListener("change", () => {
-    setLevel(Number(level.value));
-    level.blur(); // or Space would open the menu again instead of pausing the video
-    document.getElementById("movie_player")?.focus();
-  });
   const line = el("div", "ct-jp");
   line.lang = "ja"; // picks Japanese letter shapes, not Chinese ones, and a Japanese voice in screen readers
   const popup = el("div", "ct-pop");
   popup.hidden = true;
   popup.setAttribute("aria-live", "polite");
   const english = el("div", "ct-en");
-  const box = el("div", "", el("div", "ct-wrap", level, line, popup, english));
+  const box = el("div", "", el("div", "ct-wrap", line, english), popup);
   box.id = "ct-box";
   // Keep clicks and keys inside the overlay away from YouTube's player (play/pause, fullscreen, shortcuts).
   for (const type of ["click", "dblclick", "mousedown", "keydown"]) box.addEventListener(type, (e) => e.stopPropagation());
@@ -205,13 +183,13 @@ function makeOverlay() {
   box.addEventListener("mousedown", (e) => {
     if ((e.target as Element).closest("button")) e.preventDefault();
   });
-  return { box, level, line, popup, english };
+  return { box, line, popup, english };
 }
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
 let drawn = ""; // which line is on screen, with which version of the words and marks
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
-let picked: { button: HTMLElement; line: JpLine } | undefined; // the word whose popup is open
+let picked: HTMLElement | undefined; // the word whose popup is open
 let resume = false; // we paused the video for a popup, so we also start it again
 let stopped = false; // …for the level question, which does it only once
 
@@ -221,6 +199,7 @@ function spelled(u: Unit): (Node | string)[] {
   // In 目を覚ます, a learner may know 目 but not 覚.
   const hard = (s: string, r: string) => r && (me.unknown.has(u.l) || needsHelp({ ...u, s, r, l: s }, me, levels));
   const text = furigana(u.s, u.r).map(([s, r]) => (hard(s, r) ? el("ruby", "", s, el("rt", "", r)) : s));
+  if (!prefs.meanings) return [el("span", "", ...text)];
   const meaning = el("span", "ct-mean", shortMeaning(u));
   meaning.lang = "en";
   return [el("span", "", ...text), meaning];
@@ -233,7 +212,7 @@ function lineNodes(line: JpLine): (Node | string)[] {
     const before = nodes.at(-1);
     if (canLookUp(u)) {
       const parts = spelled(u);
-      nodes.push(button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, line, u), ...parts));
+      nodes.push(button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, u), ...parts));
     } else if (before instanceof HTMLElement && /^[、。，．…！？!?」』）)]/.test(u.s)) {
       nodes.splice(-1, 1, el("span", "ct-keep", before, u.s)); // or a new row could start with 。
     } else nodes.push(u.s);
@@ -248,7 +227,7 @@ function openPopup(what: string, ...nodes: (Node | string)[]): void {
 }
 
 function closePopup(): void {
-  picked?.button.classList.remove("ct-picked");
+  picked?.classList.remove("ct-picked");
   picked = undefined;
   if (ui) openPopup("");
 }
@@ -260,12 +239,12 @@ function pause(video: HTMLVideoElement): void {
 }
 
 /** A click on a word: pause, and show what it means. */
-function explain(b: HTMLElement, line: JpLine, u: Unit): void {
+function explain(b: HTMLElement, u: Unit): void {
   const video = b.closest("#movie_player")?.querySelector("video");
   if (!video) return;
   closePopup();
   pause(video);
-  picked = { button: b, line };
+  picked = b;
   b.classList.add("ct-picked");
   openPopup("word", ...wordNodes(u, video));
 }
@@ -280,7 +259,7 @@ function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
 
   const [best, ...others] = u.entries;
   const foot = el("div", "ct-foot");
-  if (!u.num && (u.r || best)) {
+  if (!u.num && (u.r || (best && prefs.meanings))) { // only when it changes something: a kana word has just a meaning to show
     const mark = () => {
       toggleMark(u, me, levels);
       save();
@@ -309,7 +288,9 @@ function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
 function levelNodes(video: HTMLVideoElement): Node[] {
   const answers = [6, 5, 4, 3, 2, 1].map((level) => {
     const answer = () => {
-      setLevel(level);
+      me.level = level;
+      answered = true;
+      save();
       closePopup();
       if (resume) video.play();
     };
@@ -321,7 +302,7 @@ function levelNodes(video: HTMLVideoElement): Node[] {
   list.title = jlpt.credit;
   return [
     el("b", "", "Which kanji can you read?"),
-    el("div", "", "Pick the hardest group you know. Words with harder kanji then show their reading and meaning. To change it later, point at the subtitles."),
+    el("div", "", "Pick the hardest group you know. Words with harder kanji then show their reading and meaning. To change it later, click the CookedTranslate icon at the top right of your browser."),
     list,
   ];
 }
@@ -349,15 +330,17 @@ function frame(): void {
 
   const t = video.currentTime;
   const line = currentLine(lines, t);
-  if (picked && (!video.paused || picked.line !== line)) closePopup();
   const key = `${v}|${line?.start}|${version}|${!!line?.units}`;
   if (key !== drawn) {
     drawn = key;
     ui.line.replaceChildren(...(line ? lineNodes(line) : []));
-    ui.level.value = String(me.level);
+    ui.box.classList.toggle("ct-english", prefs.english);
+    ui.box.classList.toggle("ct-bare", !prefs.meanings);
+    ui.box.style.setProperty("--z", String(prefs.size));
     look(line);
     look(lines.find((l) => l.start > (line?.start ?? t)));
   }
+  if (picked && (!video.paused || !picked.isConnected)) closePopup(); // not connected: redrawn, for another line, setting or mark
   if (!picked) {
     const want = !line ? "" : !connected() ? "refresh" : loaded && !answered && line.units ? "level" : "";
     if (want === "level" && !stopped) {

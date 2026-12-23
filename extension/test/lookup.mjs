@@ -106,7 +106,8 @@ const sentences = `
 非常に高い 非常に(ひじょうに)=very
 何だろう 何(なん)=what
 意外と安い 意外と(いがいと)=unexpected
-塩を入れる 塩(しお)=salt`;
+塩を入れる 塩(しお)=salt
+さらに分かりやすく数字見るとこんな感じになります 数字(すうじ)=number, digit`;
 for (const [text, want] of sentences.trim().split("\n").map((line) => line.split(/ (.*)/))) {
   const words = read(text), got = units(words, words.map((w, i) => (canLookUp(w) ? click(words, i) : [])))
     .map((u) => `${u.s}(${u.r})=${shortMeaning(u)}`);

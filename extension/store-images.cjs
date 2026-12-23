@@ -75,17 +75,17 @@ async function pictures(context) {
   await save("2-click-a-word");
 
   // The same line at three levels, cut from the overlay
+  await p.evaluate(() => document.querySelector("video").play()); // closes the word from the picture before
   const rows = [];
-  for (const [level, who] of [["5", "You read N5 kanji"], ["3", "You read N3 kanji"], ["1", "You read N1 kanji"]]) {
-    await p.locator("#ct-box .ct-level").evaluate((e, n) => { e.value = n; e.dispatchEvent(new Event("change")); }, level);
-    await p.evaluate(() => { document.querySelector("video").currentTime += 0.1; });
+  for (const [level, who] of [[5, "You read N5 kanji"], [3, "You read N3 kanji"], [1, "You read N1 kanji"]]) {
+    await worker.evaluate((level) => chrome.storage.local.set({ level }), level);
     await p.waitForTimeout(500);
     const line = await p.locator("#ct-box .ct-jp").evaluate((e) => e.outerHTML);
     rows.push([who, line]);
   }
   await p.evaluate(({ rows, title, font }) => {
     const box = document.getElementById("ct-box").cloneNode(false); // the overlay's own styles apply inside it
-    box.style.cssText = "bottom: 16px !important; flex-direction: column; align-items: center; gap: 7px;";
+    box.style.cssText = "bottom: 16px !important; flex-direction: column; justify-content: flex-end; gap: 7px;";
     box.innerHTML = rows.map(([who, line]) => `<div style="font: 600 13.5px ${font}; color: #ffd54f; margin-top: 3px">${who}</div>${line}`).join("");
     history.replaceState({}, "", "/"); // no video here any more, so the real overlay hides itself
     document.getElementById("stall").remove();

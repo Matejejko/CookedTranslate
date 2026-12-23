@@ -189,7 +189,7 @@ export const USUAL: Record<string, string> = {
   舞台裏: "behind the scenes", 載る: "to appear in print", 衣: "clothes, batter", 汁: "soup, juice", 具材: "ingredients",
   当選者: "winner, elected", 仕掛ける: "to set up, launch", 炎上: "fire, online outrage", 貯金: "savings", 売り上げ: "sales",
   取引先: "business partner", 打ち合わせ: "meeting", 履歴書: "résumé, CV", 頃: "time, around", 懲役: "prison sentence",
-  判決: "verdict, ruling", 議論: "discussion, debate",
+  判決: "verdict, ruling", 議論: "discussion, debate", 数字: "number, digit",
 };
 
 /** The dictionary files a click on this word needs: one or two. */
