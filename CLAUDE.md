@@ -3,8 +3,8 @@
 A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, where only the words above the learner's level show their reading and an English meaning. It's a paid product (freemium). **Read `docs/PLAN.md` first.** It covers the product, architecture, pricing, build order and the kill gates.
 
 ## Status
-- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, and reading and meaning show on the hard words (0.1.0, automatic captions).
-- **Version 0.1.1 is built, not yet tried on real YouTube:** all settings behind the toolbar icon (kanji level, English line, meanings, text size), at the founder's request; nothing but the subtitles is left at the subtitles. It passes `npm run e2e`, also from the unpacked ZIP.
+- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, reading and meaning show on the hard words, and the settings behind the toolbar icon work (0.1.1).
+- **Version 0.1.2 is built, not yet tried on real YouTube:** the line rests low, glides up when YouTube shows its controls and can be dragged; 火 opens the settings in fullscreen; new look. All at the founder's request. It passes `npm run e2e`, also from the unpacked ZIP. The heights of YouTube's controls come from its stylesheet.
 - **Not yet in the Chrome Web Store.** The founder does that with `docs/STORE.md`: "Unlisted" first, for 10 learners with the link.
 - Next: fix what the founder and the 10 learners report. Then `worker/` with the AI meanings and the `/v1/me` ping. Study mode (auto-pause, replay) only if the testers ask for it.
 
@@ -12,8 +12,9 @@ A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, w
 - `extension/`: TypeScript, bundled by esbuild into `extension/dist/` (gitignored), tested with vitest.
   - `src/page-hook.ts`: MAIN world. The only file allowed to touch YouTube internals: copies the player's captions, switches Japanese ones on, and sets `data-ct-off` on the player when the overlay must hide.
   - `src/engine.ts`: pure logic only (no DOM or chrome APIs): which entry fits a word (`findEntries`), joining cut-up words (`units`), the text under a word (`shortMeaning`), who gets help (`needsHelp`). Everything in it gets a unit test.
-  - `src/content.ts`: isolated world, the subtitle overlay and its popup (word, level question, refresh notice). The line's height never depends on what it shows.
-  - `settings.html` and `src/settings.ts`: the window behind the toolbar icon. Each menu saves one value to `chrome.storage.local` under its name, and `apply()` in `content.ts` takes it over in every open tab.
+  - `src/content.ts`: isolated world, the subtitle overlay and its popup (word, level question, refresh notice), where the line stands, and dragging it. The line's height never depends on what it shows.
+  - `src/form.ts`: the settings as buttons, used three times: in the window behind the toolbar icon (`settings.html`, `src/settings.ts`), behind 火 in fullscreen, and as the question at the first start. Each click saves one value to `chrome.storage.local` under the setting's name, and `apply()` in `content.ts` takes it over in every open tab.
+  - `look.css`: the look of the overlay (`manifest.json` puts it on youtube.com), the settings window and the help page. The colours are those of Shiori's dark theme, the founder's other extension. Orange (#f97316) means "your choice" or "press here", nothing else; the readings are one shade lighter to stay legible.
   - `src/background.ts`: service worker that hosts the tokenizer (`@patdx/kuromoji`) and the dictionary (JMdict), and opens `about.html` after installing.
   - `build-words.mjs`: part of the build. Splits JMdict (npm `@johnmorrisdotca/jisho`) into 256 files in `dist/dict/words`.
   - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores the entries and meanings), `test/e2e.cjs` (the real extension on the fake YouTube page of `test/fake-youtube.cjs`).

@@ -25,7 +25,8 @@ HOW IT WORKS
 • Click a word to pause and see its dictionary entry.
 • "I know this word" hides its help in every video. "Help me with this word" adds help to any other word, also to words without kanji.
 • Point at the subtitles to see YouTube's English translation of the line, or keep it on all the time.
-• The extension's icon at the top right of the browser opens the settings: your level, the English line, the meanings and the text size.
+• Drag the subtitles up or down if they are in the way. They stay there in every video.
+• The extension's icon at the top right of the browser opens the settings: your level, the English line, the meanings and the text size. In fullscreen, they are behind 火 at the top right of the video.
 
 GOOD TO KNOW
 • It needs Japanese subtitles, made by the creator or automatically by YouTube. The automatic ones contain mistakes.
@@ -52,7 +53,7 @@ Shows the Japanese subtitles of YouTube videos with readings and meanings for th
 ```
 **Why `storage`**
 ```
-Saves the learner's settings (kanji level, English line, meanings, text size) and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
+Saves the learner's settings (kanji level, English line, meanings, text size, where the subtitles are) and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
 ```
 **Why access to www.youtube.com** (host permission)
 ```

@@ -55,7 +55,7 @@ async function pictures(context) {
   await worker.evaluate(() => chrome.storage.local.set({ level: 5 }));
   const p = await context.newPage();
   await p.goto("https://www.youtube.com/watch?v=first");
-  await p.addStyleTag({ content: `#movie_player { width: 640px; height: 400px; aspect-ratio: auto; background: none; } video, .ytp-chrome-bottom, .ytp-caption-window-container { opacity: 0; } #scene > svg { position: absolute; width: 100%; height: 100%; } #ct-box { bottom: 18% !important; }` });
+  await p.addStyleTag({ content: `#movie_player { width: 640px; height: 400px; aspect-ratio: auto; background: none; } video, .ytp-chrome-bottom, .ytp-caption-window-container { opacity: 0; } #scene > svg { position: absolute; width: 100%; height: 100%; } #ct-box { --low: 40px !important; }` }); // one place, whether the controls show or not
   await p.evaluate((svg) => {
     document.getElementById("movie_player").insertAdjacentHTML("afterbegin", `<div id="scene">${svg}</div><div id="title"></div>`);
     endAd();
@@ -86,7 +86,7 @@ async function pictures(context) {
   await p.evaluate(({ rows, title, font }) => {
     const box = document.getElementById("ct-box").cloneNode(false); // the overlay's own styles apply inside it
     box.style.cssText = "bottom: 16px !important; flex-direction: column; justify-content: flex-end; gap: 7px;";
-    box.innerHTML = rows.map(([who, line]) => `<div style="font: 600 13.5px ${font}; color: #ffd54f; margin-top: 3px">${who}</div>${line}`).join("");
+    box.innerHTML = rows.map(([who, line]) => `<div style="font: 600 13.5px ${font}; color: var(--reading); margin-top: 3px">${who}</div>${line}`).join("");
     history.replaceState({}, "", "/"); // no video here any more, so the real overlay hides itself
     document.getElementById("stall").remove();
     document.getElementById("title").innerHTML = title;

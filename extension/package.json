@@ -7,7 +7,7 @@
     "test": "vitest run",
     "check": "tsc",
     "e2e": "node test/lookup.mjs && node test/e2e.cjs",
-    "zip": "npm run build && python3 -m zipfile -c cookedtranslate.zip manifest.json settings.html about.html NOTICE.txt icons dist"
+    "zip": "npm run build && python3 -m zipfile -c cookedtranslate.zip manifest.json look.css settings.html about.html NOTICE.txt icons dist"
   },
   "devDependencies": {
     "@johnmorrisdotca/jisho": "^2.12.0",
