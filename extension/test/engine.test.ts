@@ -17,10 +17,11 @@ import {
   toWords,
   units,
   type Learner,
+  type Unit,
   type Word,
 } from "../src/engine";
 
-const word = (s: string, r: string, l = s, p = "名詞", num = false): Word => ({ s, r, l, p, num });
+const word = (s: string, r: string, l = s, p = "名詞", num = false): Word => ({ s, r, l, p, num, aux: false });
 
 describe("parseJson3", () => {
   it("joins segments, converts times, drops newline-only and segment-less events", () => {
@@ -113,6 +114,11 @@ describe("toWord", () => {
     expect(token("人", "人", "ニン", "名詞", "接尾", "助数詞").num).toBe(true);
     expect(token("人", "人", "ヒト").num).toBe(false);
   });
+  it("flags names, endings and helper verbs", () => {
+    expect(token("いる", "いる", "イル", "動詞", "非自立").aux).toBe(true); // 食べている
+    expect(token("さくら", "さくら", "サクラ", "名詞", "固有名詞", "人名").aux).toBe(true);
+    expect(token("いる", "いる", "イル", "動詞", "自立").aux).toBe(false); // ここにいる
+  });
   it("converts katakana to hiragana and leaves ー alone", () => {
     expect(toHiragana("ビール")).toBe("びーる");
   });
@@ -130,6 +136,24 @@ describe("toWords", () => {
   it("reads everyday words as people say them, but leaves endings alone", () => {
     expect(readings("日本 ニッポン", "の ノ", "他 タ", "の ノ", "間 マ")).toEqual(["にほん", "ほか", "あいだ"]);
     expect(readings("三 サン 数", "年 ネン 接尾 助数詞", "間 カン 接尾")).toEqual(["さん", "ねん", "かん"]);
+  });
+  it("sees a word where the tokenizer sees an ending", () => {
+    expect(readings("昨日 キノウ 副詞可能", "車 シャ 接尾", "で デ")).toEqual(["きのう", "くるま"]);
+    expect(readings("使う ツカウ", "物 ブツ 接尾")).toEqual(["つかう", "もの"]);
+    expect(readings("使う ツカウ", "時間 ジカン 接尾")).toEqual(["つかう", "じかん"]);
+    expect(readings("山田 ヤマダ 固有名詞 人名", "家 カ 接尾")).toEqual(["やまだ", "け"]);
+    expect(readings("外国 ガイコク", "車 シャ 接尾")).toEqual(["がいこく", "しゃ"]); // here it is one
+  });
+  it("knows the stem of an adjective before すぎ and そう", () => {
+    expect(line("これ コレ 代名詞", "高 ダカ 接尾", "そう ソウ 接尾")[1]).toMatchObject({ s: "高", r: "たか", l: "高い", aux: false });
+    expect(line("残 ザン", "高 ダカ 接尾", "が ガ")[1]).toMatchObject({ r: "だか", l: "高" });
+  });
+  it("sees no eye in 3人目, 2つ目 and 3着目", () => {
+    const counts = (...tokens: string[]) => line(...tokens).at(-1)!.num;
+    expect(counts("3 * 数", "人 ニン 接尾 助数詞", "目 メ 接尾")).toBe(true);
+    expect(counts("2 * 数", "つ ツ", "目 メ")).toBe(true);
+    expect(counts("3 * 数", "着目 チャクモク")).toBe(true);
+    expect(counts("右 ミギ", "目 メ")).toBe(false);
   });
   it("lets the words around it decide", () => {
     expect(readings("何 ナニ", "です デス")).toEqual(["なん"]);
@@ -159,7 +183,7 @@ describe("toWords", () => {
 describe("canLookUp", () => {
   it("takes content words and anything with kanji, but not grammar in kana, symbols or Latin text", () => {
     const yes = [word("行っ", "いっ", "行く", "動詞"), word("ちょっと", "", "ちょっと", "副詞"), word("し", "", "する", "動詞")];
-    yes.push(word("に対して", "にたいして", "に対して", "助詞"));
+    yes.push(word("に対して", "にたいして", "に対して", "助詞"), word("お", "", "お", "接頭詞")); // お+土産
     const no = [word("は", "", "は", "助詞"), word("ない", "", "ない", "助動詞"), word("。", "", "。", "記号"), word("ん", ""), word("YouTube", "")];
     expect(yes.filter((w) => !canLookUp(w))).toEqual([]);
     expect(no.filter(canLookUp)).toEqual([]);
@@ -175,8 +199,9 @@ describe("findEntries", () => {
     "いく\t行く|往く\tgC~i#xu8y\t¦to go¦to move (towards)",
     "ゆく\t行く|往く\tgC~i#xu8y\t¦to go¦to move (towards)",
     "いく\t幾\tC~i#q5bi\t¦some¦several\t¦many\t¦how many\t¦very",
-    "おす\t推す\tgC~n21#tdxa\t¦to recommend\tsl¦to be a fan of",
-    "おし\t推し\t#1ms0e\tcol¦being a fan of",
+    "うすめる\t薄める\tiC~mi34#vmi4#2\t¦to dilute¦to water down¦to thin",
+    "うすめ\t薄め|薄目\tn#108cy\t¦thinnish¦somewhat thin¦weakish",
+    "まち\t待ち\tC~n14#z60y\t¦waiting¦waiting time",
     "ひとり\t一人|１人|独り\tC~nis02#xs5y\t¦one person\t¦being alone",
     "いち\t一|１|壱|弌\tC~mi33#ovo6\t¦one¦1",
     "した\t舌\tC~ni11#tq82\t¦tongue",
@@ -210,8 +235,14 @@ describe("findEntries", () => {
     expect(look(word("どう", "", "どう", "副詞"))[0]).toBe("【どう】how; in what way"); // not a temple
     expect(look(word("だれ", ""))[0]).toBe("誰【だれ】who"); // not a sauce
   });
-  it("adds the noun when the tokenizer takes it for a verb", () => {
-    expect(look(word("推し", "おし", "推す", "動詞"))).toEqual(["推す【おす】to recommend", "推し【おし】being a fan of"]);
+  it("adds the noun when the tokenizer takes it for a verb, and puts it first where only a noun can stand", () => {
+    const usume = word("薄め", "うすめ", "薄める", "動詞"), verb = "薄める【うすめる】to dilute; to water down; to thin", noun = "薄め【うすめ】thinnish; somewhat thin; weakish";
+    expect(look(usume, te)).toEqual([verb, noun]);
+    expect(look(usume, word("が", "", "が", "助詞"))).toEqual([noun, verb]);
+    expect(look(usume, word("に", "", "に", "助詞"))).toEqual([noun, verb]);
+  });
+  it("finds a polite form without its お, if it has no entry of its own", () => {
+    expect(look(word("お待ち", "おまち"))).toEqual(["待ち【まち】waiting; waiting time"]);
   });
   it("puts a word back together that the tokenizer cut up", () => {
     const one = word("一", "いち", "一", "名詞", true);
@@ -223,6 +254,11 @@ describe("findEntries", () => {
     expect(look(shi, te, word("い", "", "いる", "動詞"))).toEqual(["【する】to do; to carry out"]); // not 指定
     expect(look(word("来", "き", "来る", "動詞"), word("た", "", "た", "助動詞"))[0]).toMatch(/^来る/); // not "all right"
     expect(look(word("ヤバ", ""), word("かっ", "", "かう", "動詞"))).toEqual([]); // not 矢場
+  });
+  it("reads the word's JLPT level behind the entry's number, 0 if it's on no list", () => {
+    const levels = (row: string) => findEntries([row], [word("輸入", "ゆにゅう")], 0).map((e) => e.level);
+    expect(levels("ゆにゅう\t輸入\tsC~ni02#yfoe#4\t¦import")).toEqual([4]);
+    expect(levels("ゆにゅう\t輸入\tsC~ni02#yfoe\t¦import")).toEqual([0]);
   });
   it("shows the entry's main reading, not the one the tokenizer guessed", () => {
     expect(look(word("日本", "にっぽん"))).toEqual(["日本【にほん】Japan"]);
@@ -255,6 +291,30 @@ describe("units and shortMeaning", () => {
     "にく\t肉\tC~ni05#vd9c\t¦flesh\t¦meat\t¦flesh (of a fruit)¦pulp",
     "やつ\t奴\tCU~ni20#uzgo\tuk¦fellow¦guy¦chap\tcol,uk¦thing¦object\t¦he¦she¦him",
     "やつこ\t臣|奴\t#1brem\tarch¦slave\t¦retainer¦servant\t¦captive\thum¦I¦me",
+    "しょうが\t生姜|生薑\tCU~i#syxo\tuk¦ginger (Zingiber officinale)",
+    "しょうがない\tしょうが無い|仕様がない\taCU~s#lvrs#2\tuk¦there's no (other) way¦(something) can't be helped",
+    "もしかすると\t若しかすると\tCU~s#1y4l#2\tuk¦perhaps¦maybe",
+    "すると\t\tC~i#h4cc#4\t¦and¦(and) then",
+    "しまった\t\tC~s#h1x8#3\t¦darn it!¦oops!",
+    "しまう\t仕舞う\tgCU~i#rprb#4\tuk¦to finish¦to stop",
+    "いりぐち\t入り口|入口\tC~ni05#xxb8#5\t¦entrance¦entry¦gate",
+    "いりくち\t入り口|入口\tC~ni05#xxb8#5\t¦entrance¦entry¦gate",
+    "かみがた\t上方\t#xvho\t¦Kyoto and vicinity (esp. during Edo period)¦Kyoto-Osaka region¦Kansai region",
+    "はさみ\t鋏|剪刀\tCU~i#xqd8#3\tuk¦scissors¦shears¦clippers\tuk¦hole punch",
+    "ほしつ\t保湿\ts#18j6q\t¦moisturizing¦maintenance of humidity",
+    "ひとめ\t人目|人眼\tC~ni18#xvq0#1\t¦attention¦(public) notice¦public eye",
+    "めつぶし\t目潰し|目つぶし\t#12r9g\t¦sand, ash, etc., thrown in the eyes to blind someone",
+    "ばんにん\t万人\tC~n07#nk1\t¦all people¦everybody",
+    "にっちゅう\t日中\tC~n03#nk2\t¦daytime¦during the day",
+    "みつめ\t三つ目\t#1pjpx\t¦three-eyed being",
+    "みやげ\t土産\tC~ni06#nk3#4\t¦present¦souvenir",
+    "おみやげ\tお土産\tC~s#nk4#4\t¦local specialty or souvenir bought as a gift while travelling¦present",
+    "しかた\t仕方\tC~i#nk5#4\t¦way¦method",
+    "しかたがない\t仕方がない\taC~mi41#rz9o\t¦there's no (other) way\t¦cannot be helped",
+    "ひげ\t髭|鬚\tCU~i#nk6#3\tuk¦moustache¦beard",
+    "ひげ\t卑下\tsC~n08#nk7\t¦self-abasement",
+    "がく\t額\tC~ni03#pvpo#3\t¦framed picture¦(picture) frame\t¦amount (esp. of money)¦sum",
+    "ひたい\t額\tC~i#pvpy#3\t¦forehead¦brow",
   ];
   const read = (...words: Word[]) => units(words, words.map((w, i) => (canLookUp(w) ? findEntries(rows, words, i) : [])));
   const drawn = (...words: Word[]) => read(...words).map((u) => u.s + (u.r && `(${u.r})`));
@@ -270,6 +330,27 @@ describe("units and shortMeaning", () => {
     expect(drawn(...words)).toEqual(["目を覚まし(めをさまし)", "た"]);
     expect(read(...words)[0]!.l).toBe("目を覚ます");
   });
+  it("reads a word as the dictionary does, not with the tokenizer's rare reading", () => {
+    expect(drawn(word("入り口", "いりくち"))).toEqual(["入り口(いりぐち)"]);
+    expect(drawn(word("鋏", ""))).toEqual(["鋏(はさみ)"]); // the tokenizer has none
+    expect(drawn(word("上方", "じょうほう"))).toEqual(["上方(じょうほう)"]); // corrected by hand: what people say wins over both
+    expect(drawn({ ...word("入り口", "いりくち"), aux: true })).toEqual(["入り口(いりくち)"]); // a name or an ending
+  });
+  it("finds 保湿 in 保+湿し, but not 人目 in 3人目", () => {
+    expect(drawn(word("保", "ほ"), word("湿し", "しめし", "湿す", "動詞"))).toEqual(["保湿し(ほしつし)"]);
+    expect(drawn(word("人", "にん", "人", "名詞", true), word("目", "め", "目", "名詞", true))).toEqual(["人(にん)", "目(め)"]);
+    expect(drawn(word("人", "ひと"), word("目", "め"))).toEqual(["人目(ひとめ)"]);
+  });
+  it("counts with numbers instead of finding words in them", () => {
+    const n = (s: string) => word(s, "", s, "名詞", true);
+    expect(drawn(n("100"), n("万"), n("人"))).toEqual(["100", "万", "人"]); // not 万人, everybody
+    expect(drawn(n("1"), n("日"), word("中", ""))).toEqual(["1", "日", "中"]); // not 日中, daytime
+    expect(drawn(word("三つ", ""), n("目"))).toEqual(["三つ", "目"]); // not "three-eyed"
+    expect(drawn(n("万"), n("人"))).toEqual(["万人(ばんにん)"]);
+  });
+  it("lets a word begin with a polite お", () => {
+    expect(drawn(word("お", "", "お", "接頭詞"), word("土産", "みやげ"), wo)).toEqual(["お土産(おみやげ)", "を"]);
+  });
   it("leaves the reading to the tokenizer where the kanji changes it", () => {
     const ga = word("が", "", "が", "助詞"), te = word("て", "", "て", "助詞");
     expect(drawn(word("調子", "ちょうし"), ga, word("良く", "よく", "良い", "形容詞"))).toEqual(["調子が良く(ちょうしがよく)"]);
@@ -283,6 +364,17 @@ describe("units and shortMeaning", () => {
     expect(drawn(word("する", "", "する", "動詞"), word("べき", "", "べし", "助動詞"))).toEqual(["する", "べき"]);
     expect(drawn(word("説明", "せつめい"), word("し", "", "する", "動詞"))).toEqual(["説明(せつめい)", "し"]);
   });
+  it("joins set phrases in kana, also conjugated ones, and forgets what their pieces mean", () => {
+    const shouga = word("しょうが", ""), suru = word("する", "", "する", "動詞"), to = word("と", "", "と", "助詞");
+    const [helpless] = read(shouga, word("なかっ", "", "ない", "助動詞"), word("た", "", "た", "助動詞"));
+    expect(helpless).toMatchObject({ s: "しょうがなかっ", r: "", l: "しょうがない", entries: [{ r: "しょうがない", level: 2 }] });
+    expect(helpless!.entries).toHaveLength(1); // no ginger
+    expect(drawn(word("もしか", "", "もしか", "副詞"), suru, to)).toEqual(["もしかすると"]);
+    expect(drawn(suru, to)).toEqual(["する", "と"]); // "when you do it" isn't "and then"
+    const [nothing] = read(word("しかた", ""), word("が", "", "が", "助詞"), word("ない", "", "ない", "形容詞"));
+    expect(shortMeaning(nothing!)).toBe("it can't be helped"); // normally written with kanji, but it can't be anything else
+    expect(shortMeaning(read(word("ひ", "", "ひる", "動詞"), word("げ", ""))[0]!)).toBe("moustache"); // not 卑下: that one needs its kanji
+  });
 
   const under = (w: Word) => shortMeaning(read(w)[0]!);
   it("shows the first meaning, without notes in brackets, and a short one if there is one", () => {
@@ -292,12 +384,17 @@ describe("units and shortMeaning", () => {
     expect(under(word("達", "たち"))).toBe("pluralizing suffix"); // a semicolon in brackets
     expect(under(word("蜜柑", "みかん"))).toBe("mandarin"); // brackets in brackets
     expect(under(word("無職", "むしょく"))).toBe("unemployed"); // "without an occupation" is too long
+    expect(under(word("目潰し", "めつぶし"))).toBe("sand, ash, etc., thrown in …"); // no short one: only its start
   });
   it("puts the usual meaning first where the dictionary doesn't", () => {
     expect(read(word("肉", "にく"))[0]!.entries[0]!.senses).toEqual([["meat"], ["flesh"], ["flesh (of a fruit)", "pulp"]]);
+    expect([under(word("額", "がく")), under(word("額", "ひたい"))]).toEqual(["amount", "forehead"]); // the reading counts
   });
   it("prefers the word that is read like that: 奴 as やつ isn't やつこ, a slave", () => {
     expect(under(word("奴", "やつ"))).toBe("fellow");
+  });
+  it("shows what しまっ means, not the しまった of しまったら", () => {
+    expect(shortMeaning(read(word("しまっ", "", "しまう", "動詞"), word("たら", "", "た", "助動詞"))[0]!)).toBe("to finish");
   });
   it("shows nothing for people's names and for words that aren't in the dictionary", () => {
     expect(under(word("森", "もり"))).toBe("forest");
@@ -307,41 +404,61 @@ describe("units and shortMeaning", () => {
 });
 
 describe("needsHelp and toggleMark", () => {
-  const levels = kanjiLevels({ N5: "日本人", N4: "勉", N3: "強", N2: "", N1: "" });
+  const levels = kanjiLevels({ N5: "日本人食", N4: "勉", N3: "強役", N2: "", N1: "" });
   const learner = (level: number): Learner => ({ level, known: new Set(), unknown: new Set() });
-  const nihon = word("日本", "にほん");
-  const benkyou = word("勉強", "べんきょう");
+  /** A word as the learner meets it; level: on the JLPT word lists, 0 = on none; as: how many dictionary words it could be. */
+  const unit = (w: Word, level = 0, as = 1): Unit => ({
+    ...w,
+    entries: Array.from({ length: as }, (_, n) => ({ id: `${n}`, w: w.s, r: w.r || w.s, senses: [["meaning"]], n: 1, level })),
+  });
+  const help = (u: Unit) => [6, 5, 4, 3, 2, 1].map((level) => needsHelp(u, learner(level), levels) || "-").join(" "); // from "None yet" to N1
+  const nihon = unit(word("日本", "にほん"));
 
-  it("helps when any kanji is above the learner's level", () => {
-    expect(needsHelp(nihon, learner(5), levels)).toBe(false);
-    expect(needsHelp(benkyou, learner(5), levels)).toBe(true); // 勉 is N4, 強 N3
-    expect(needsHelp(benkyou, learner(3), levels)).toBe(false);
-    expect(needsHelp(nihon, learner(6), levels)).toBe(true); // 6 = reads no kanji yet
+  it("goes by the word's level: harder than the learner's gets reading and meaning, easier only what they can't read", () => {
+    expect(help(unit(word("勉強", "べんきょう"), 5))).toBe("both reading reading - - -"); // N5, but 勉 is N4 and 強 N3
+    expect(help(unit(word("役人", "やくにん"), 2))).toBe("both both both both - -"); // N2, though 役 is N3
+    expect(help(unit(word("食う", "くう"), 3))).toBe("both both both - - -"); // N3, though 食 is N5
+  });
+  it("goes by the kanji for a word on no list", () => {
+    expect(help(nihon)).toBe("both - - - - -");
+    expect(help(unit(word("勉強", "べんきょう")))).toBe("both both both - - -");
+    expect(help(unit(word("鬱", "うつ")))).toBe("both both both both both both"); // on no list of kanji either
+    expect(help(unit(word("人々", "ひとびと")))).toBe("both - - - - -"); // 々 only repeats 人
+  });
+  it("explains a word in kana if it's long enough and can only be that word", () => {
+    expect(help(unit(word("くしゃみ", ""), 2))).toBe("both both both both - -");
+    expect(help(unit(word("めっちゃ", "")))).toBe("both both both both both both");
+    expect(help(unit(word("くしゃみ", ""), 2, 2))).toBe("- - - - - -"); // it could be two words
+    expect(help(unit(word("くし", ""), 2))).toBe("- - - - - -"); // short: too many words look the same
+    expect(help(unit(word("わたし", ""), 5))).toBe("- - - - - -"); // N5: whoever reads no kanji yet still knows it
+    expect(help(unit(word("トラック", ""), 3))).toBe("- - - - - -"); // English anyway
+    expect(help(unit({ ...word("しまい", "", "しまう", "動詞"), aux: true }, 3))).toBe("- - - - - -"); // a helper verb: 食べてしまい
+    expect(help({ ...word("ほげほげ", ""), entries: [] })).toBe("- - - - - -");
+  });
+  it("counts a found run of words only for a set phrase", () => {
+    const entries = [{ id: "1", w: "", r: "よくなる", senses: [["to improve"]], n: 2, level: 1 }, ...unit(word("よくよく", ""), 4).entries];
+    expect(help({ ...word("よくよく", ""), entries })).toBe("both both - - - -"); // its own entry is N4
+    expect(help({ ...word("しょうがない", ""), entries: entries.slice(0, 1) })).toBe("both both both both both -");
   });
   it("asks new learners with kanji that are on the list of their level", () => {
     const real = kanjiLevels(jlpt);
     for (const [level, kanji] of Object.entries(SAMPLES)) expect([...kanji].map((k) => real.get(k)), kanji).toEqual([+level, +level, +level]);
   });
-  it("treats kanji on no list as hardest, ignores 々 and words without kanji", () => {
-    expect(needsHelp(word("鬱", "うつ"), learner(1), levels)).toBe(true);
-    expect(needsHelp(word("人々", "ひとびと"), learner(5), levels)).toBe(false);
-    expect(needsHelp(word("です", ""), learner(6), levels)).toBe(false);
-  });
   it("leaves numbers and counters alone, because their reading would often be wrong", () => {
-    expect(needsHelp(word("一", "いち", "一", "名詞", true), learner(6), levels)).toBe(false);
+    expect(help(unit(word("一", "いち", "一", "名詞", true)))).toBe("- - - - - -");
   });
   it("lets the learner's marks win, and a click flips what is shown", () => {
-    const me = learner(5);
-    toggleMark(benkyou, me, levels); // was shown -> known
-    expect(me.known.has("勉強")).toBe(true);
-    expect(needsHelp(benkyou, me, levels)).toBe(false);
-    toggleMark(benkyou, me, levels); // hidden -> unknown
-    expect(me.known.has("勉強")).toBe(false);
-    expect(me.unknown.has("勉強")).toBe(true);
-    expect(needsHelp(benkyou, me, levels)).toBe(true);
-    for (const easy of [nihon, word("ちょっと", "")]) {
-      toggleMark(easy, me, levels); // easy, so without help -> unknown, so it gets some
-      expect(needsHelp(easy, me, levels)).toBe(true);
+    const me = learner(5), shown = (u: Unit) => needsHelp(u, me, levels);
+    for (const u of [unit(word("勉強", "べんきょう"), 4), unit(word("勉強会", "べんきょうかい"), 5)]) { // reading and meaning; only the reading
+      expect(shown(u)).not.toBe("");
+      toggleMark(u, me, levels);
+      expect([shown(u), me.known.has(u.l)]).toEqual(["", true]);
+      toggleMark(u, me, levels);
+      expect([shown(u), me.known.has(u.l), me.unknown.has(u.l)]).toEqual(["both", false, true]);
+    }
+    for (const easy of [nihon, unit(word("ちょっと", ""), 5)]) {
+      toggleMark(easy, me, levels); // no help so far -> unknown, so it gets some
+      expect(shown(easy)).toBe("both");
     }
   });
 });

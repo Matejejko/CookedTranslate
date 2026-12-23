@@ -171,13 +171,14 @@ let picked: HTMLElement | undefined; // the word whose popup is open
 let resume = false; // we paused the video for a popup, so we also start it again
 let stopped = false; // …for the level question, which does it only once
 
-/** The word as written. When the learner needs help: the reading over its kanji, and the meaning under it. */
+/** The word as written. When the learner needs help: the reading over its kanji, and the meaning under it if the word is new, too. */
 function spelled(u: Unit): (Node | string)[] {
-  if (!needsHelp(u, me, levels)) return [u.s];
+  const help = needsHelp(u, me, levels);
+  if (!help) return [u.s];
   // In 目を覚ます, a learner may know 目 but not 覚.
   const hard = (s: string, r: string) => r && (me.unknown.has(u.l) || needsHelp({ ...u, s, r, l: s }, me, levels));
   const text = furigana(u.s, u.r).map(([s, r]) => (hard(s, r) ? el("ruby", "", s, el("rt", "", r)) : s));
-  if (!prefs.meanings) return [el("span", "", ...text)];
+  if (help === "reading" || !prefs.meanings) return [el("span", "", ...text)];
   const meaning = el("span", "ct-mean", shortMeaning(u));
   meaning.lang = "en";
   return [el("span", "", ...text), meaning];
