@@ -3,8 +3,8 @@
 A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, where only the words above the learner's level show their reading and an English meaning. It's a paid product (freemium). **Read `docs/PLAN.md` first.** It covers the product, architecture, pricing, build order and the kill gates.
 
 ## Status
-- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, and English videos are left alone.
-- **Version 0.1.0 is built, not yet tried on real YouTube:** reading and meaning on the hard words by themselves, "Help me with this word" for any other word, cut-up words joined, the level question at the first start, the notice to refresh after an update. It passes `npm run e2e`, also from the unpacked ZIP.
+- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, and reading and meaning show on the hard words (0.1.0, automatic captions).
+- **Version 0.1.1 is built, not yet tried on real YouTube:** all settings behind the toolbar icon (kanji level, English line, meanings, text size), at the founder's request; nothing but the subtitles is left at the subtitles. It passes `npm run e2e`, also from the unpacked ZIP.
 - **Not yet in the Chrome Web Store.** The founder does that with `docs/STORE.md`: "Unlisted" first, for 10 learners with the link.
 - Next: fix what the founder and the 10 learners report. Then `worker/` with the AI meanings and the `/v1/me` ping. Study mode (auto-pause, replay) only if the testers ask for it.
 
@@ -13,11 +13,12 @@ A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, w
   - `src/page-hook.ts`: MAIN world. The only file allowed to touch YouTube internals: copies the player's captions, switches Japanese ones on, and sets `data-ct-off` on the player when the overlay must hide.
   - `src/engine.ts`: pure logic only (no DOM or chrome APIs): which entry fits a word (`findEntries`), joining cut-up words (`units`), the text under a word (`shortMeaning`), who gets help (`needsHelp`). Everything in it gets a unit test.
   - `src/content.ts`: isolated world, the subtitle overlay and its popup (word, level question, refresh notice). The line's height never depends on what it shows.
+  - `settings.html` and `src/settings.ts`: the window behind the toolbar icon. Each menu saves one value to `chrome.storage.local` under its name, and `apply()` in `content.ts` takes it over in every open tab.
   - `src/background.ts`: service worker that hosts the tokenizer (`@patdx/kuromoji`) and the dictionary (JMdict), and opens `about.html` after installing.
   - `build-words.mjs`: part of the build. Splits JMdict (npm `@johnmorrisdotca/jisho`) into 256 files in `dist/dict/words`.
   - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores the entries and meanings), `test/e2e.cjs` (the real extension on the fake YouTube page of `test/fake-youtube.cjs`).
   - `data/jlpt-kanji.json`: Waller's JLPT kanji lists (CC BY; the credit string inside must stay).
-  - `about.html` (how to use it, privacy, credits; also the toolbar popup) and `NOTICE.txt` (licences of bundled work). Both are part of the package.
+  - `about.html` (how to use it, privacy, credits; opens after installing and from the settings) and `NOTICE.txt` (licences of bundled work). Both are part of the package.
   - `store-images.cjs`: draws `icons/*.png` and the pictures in `docs/store/`. Run it when the overlay looks different.
 - `site/privacy.html`: the privacy policy the store links to. `worker/` and the landing page: not started.
 - `OLD/`: the abandoned Python audio pipeline and early prototypes. Reference only; don't build on it.

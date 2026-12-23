@@ -24,7 +24,8 @@ HOW IT WORKS
 • Words with harder kanji now show their reading and a short meaning.
 • Click a word to pause and see its dictionary entry.
 • "I know this word" hides its help in every video. "Help me with this word" adds help to any other word, also to words without kanji.
-• Point at the subtitles to see YouTube's English translation of the line.
+• Point at the subtitles to see YouTube's English translation of the line, or keep it on all the time.
+• The extension's icon at the top right of the browser opens the settings: your level, the English line, the meanings and the text size.
 
 GOOD TO KNOW
 • It needs Japanese subtitles, made by the creator or automatically by YouTube. The automatic ones contain mistakes.
@@ -32,7 +33,7 @@ GOOD TO KNOW
 • It works on www.youtube.com on a computer, not in Shorts and not in videos on other websites.
 
 PRIVACY
-No account, no tracking, no ads. Your level and your words stay in your browser. The dictionary is built in, so looking up a word sends nothing.
+No account, no tracking, no ads. Your settings and your words stay in your browser. The dictionary is built in, so looking up a word sends nothing.
 
 This is an early version, and it's free. If a word is wrong or something confuses you, please write to the address on this page.
 
@@ -51,7 +52,7 @@ Shows the Japanese subtitles of YouTube videos with readings and meanings for th
 ```
 **Why `storage`**
 ```
-Saves the learner's kanji level and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
+Saves the learner's settings (kanji level, English line, meanings, text size) and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
 ```
 **Why access to www.youtube.com** (host permission)
 ```
@@ -73,7 +74,7 @@ No account needed.
 1. Open <address of a video you tested> and press play.
 2. Within a few seconds the extension's Japanese subtitles replace YouTube's, and it asks which kanji you can read. Choose "N5".
 3. Harder words now show their reading above and their meaning below. Click a word to see its dictionary entry.
-The CC button switches it off and on.
+The CC button switches it off and on. The extension's icon in the toolbar opens its settings.
 ```
 
 Then **Submit for review**. Most reviews take up to three days. For a new developer it can be weeks.
@@ -91,7 +92,7 @@ Open a video with Japanese subtitles and answer the one question it asks. After 
 **After a week, and no reminder before that**
 ```
 1. On how many days did you use it? 0 is a fine answer.
-2. Which level did you choose, and was the help in a line too much, too little or about right?
+2. Which level did you choose, and was the help in a line too much, too little or about right? Did you set the English line to "always"?
 3. Which words had a wrong reading or meaning? The word and its sentence, please.
 4. If it was gone tomorrow, what would you use instead? Would you miss anything?
 ```
