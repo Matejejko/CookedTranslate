@@ -1,0 +1,92 @@
+/* The look of everything: the subtitles (manifest.json puts this file on youtube.com), the settings window and the help
+   page. Colours and corners are those of Shiori's dark theme, so the two extensions look like one family. */
+.ct-look {
+  --paper: #171614; --sheet: #22201d; --ink: #ece8e1; --ink-2: #a39d93; --line: #37332e; --edge: #77706a;
+  --accent: #f97316; --on-accent: #1b1209; --soft: #3a2a1d;
+  --reading: #fb923c; /* the accent, one shade lighter: letters this small have to be legible on a bright video too */
+  --meaning: #d6cfc4;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
+  color: var(--ink); color-scheme: dark;
+}
+
+/* The settings (form.ts): tiles for the level, a row of buttons for each of the others. */
+.ct-look fieldset { all: unset; display: flex; margin-top: 10px; }
+.ct-look legend { all: unset; float: left; margin: auto auto auto 0; padding-right: 20px; } /* float: or it's no part of the row */
+.ct-look .ct-choice { all: unset; box-sizing: border-box; padding: 4px 12px; border: 1px solid var(--edge); font-weight: 500; text-align: center; cursor: pointer; }
+.ct-look .ct-choice:hover { background: var(--soft); }
+.ct-look .ct-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.ct-look legend + .ct-choice { border-radius: 6px 0 0 6px; }
+.ct-look .ct-choice + .ct-choice { margin-left: -1px; }
+.ct-look .ct-choice:last-child { border-radius: 0 6px 6px 0; }
+.ct-look .ct-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
+.ct-look .ct-tiles legend { grid-column: 1 / -1; font-weight: 600; }
+.ct-look .ct-tiles .ct-choice { margin: 0; border-radius: 6px; }
+.ct-look .ct-choice span { display: block; font-size: 1.5em; line-height: calc(4em / 3); }
+
+/* The subtitles. Their box covers the player, but only what's in it takes clicks. Sizes are in cqw (1% of the player's
+   width), so the text scales with the player, not with the browser window. --z is the text size setting. */
+#ct-box { --z: 1; --jp: calc(clamp(18px, 1.76cqw, 34px) * var(--z)); --en: calc(clamp(13px, 1.12cqw, 21px) * var(--z));
+  position: absolute; inset: 0; z-index: 60; container-type: size; pointer-events: none;
+  display: flex; flex-direction: column-reverse; align-items: center; /* from the bottom up: the line, then its window in the room that's left */
+  font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; }
+#ct-box[hidden] { display: none; }
+#movie_player.ct-on .ytp-caption-window-container { display: none !important; }
+
+/* Where the line is: --place, where it was dragged to, but never under --low, nor so high that a word's window has no room. */
+#ct-box { --low: 4cqh; --place: 0cqh; }
+#ct-box:is(.ct-english, .ct-paused) { --low: max(4cqh, 2.8 * var(--en) + 4px); } /* two rows of English fit under it */
+#ct-box.ct-up:not(.ct-held) { --low: clamp(112px, 18cqh, 150px); } /* above YouTube's controls… */
+:fullscreen #ct-box.ct-up:not(.ct-held) { --low: 180px; } /* …and in fullscreen, above like and share at the right too */
+#ct-box .ct-wrap { position: relative; max-width: 90%; pointer-events: auto; cursor: grab; touch-action: none;
+  margin-bottom: clamp(var(--low), var(--place), 100cqh - 250px - 2.4 * var(--jp)); transition: margin-bottom 0.25s; }
+#ct-box.ct-held .ct-wrap { transition: none; }
+#ct-box.ct-held .ct-wrap:active, #ct-box.ct-held .ct-wrap:active * { cursor: grabbing; }
+#ct-box:not(.ct-up) .ct-wrap, #ct-box:not(.ct-up) .ct-wrap .ct-word { cursor: none; } /* like the rest of the player while its controls are hidden */
+@media (prefers-reduced-motion: reduce) { #ct-box .ct-wrap { transition: none; } }
+
+#ct-box .ct-jp { padding: 0 14px; border-radius: 6px; background: rgb(23 22 20 / 0.82);
+  --m: max(12px, 0.44em); /* size of the meanings */
+  font-size: var(--jp); line-height: calc(1.8em + var(--m) * 1.3); text-align: center; } /* always room for reading and meaning */
+#ct-box.ct-bare .ct-jp { --m: max(7px, 0.3em); } /* without meanings: just enough that a reading doesn't move the line */
+#ct-box .ct-jp:empty, #ct-box .ct-en:empty { display: none; }
+#ct-box rt { font-size: max(9px, 0.5em); line-height: 1; color: var(--reading); }
+#ct-box .ct-word { all: unset; cursor: pointer; border-radius: 3px; }
+#ct-box .ct-word:hover { background: rgb(249 115 22 / 0.28); }
+#ct-box .ct-help { display: inline-flex; flex-direction: column; align-items: center; }
+#ct-box .ct-mean { box-sizing: border-box; height: 1.3em; margin-top: -1.3em; max-width: 11em; padding: 0 0.3em; color: var(--meaning);
+  font: var(--m) / 1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ct-box .ct-word.ct-picked { background: var(--accent); }
+#ct-box .ct-picked, #ct-box .ct-picked * { color: var(--on-accent); }
+#ct-box .ct-keep { white-space: nowrap; }
+/* The English line hangs off the Japanese one without taking up space, so it can't move it. */
+#ct-box .ct-en { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90cqw;
+  box-sizing: border-box; padding: 2px 10px; border-radius: 6px; background: rgb(23 22 20 / 0.7);
+  font: var(--en) / 1.4 var(--font); text-align: center; visibility: hidden; }
+#ct-box:is(.ct-paused, .ct-english) .ct-en, #ct-box.ct-up .ct-wrap:hover .ct-en { visibility: visible; }
+
+/* The windows: a word, the first question, the settings in fullscreen */
+#ct-box .ct-pop, #ct-box .ct-panel { box-sizing: border-box; padding: 12px 16px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--sheet); box-shadow: 0 16px 40px rgb(0 0 0 / 0.5); font-family: var(--font); line-height: 1.45; text-align: left; }
+#ct-box .ct-pop { pointer-events: auto; width: max-content; max-width: min(90cqw, 30em); max-height: 30cqw; overflow-y: auto; overscroll-behavior: contain;
+  margin-bottom: 6px; font-size: calc(clamp(13px, 1.04cqw, 16px) * var(--z)); }
+#ct-box .ct-pop > b { font-size: 1.4em; }
+#ct-box .ct-read { color: var(--reading); font-size: 0.85em; font-weight: 400; }
+#ct-box .ct-pop ol { margin: 2px 0 0; padding: 0 0 0 1.5em; list-style: decimal; }
+#ct-box .ct-also { margin-top: 4px; color: var(--ink-2); }
+#ct-box .ct-also b { color: var(--ink); font-weight: 500; }
+#ct-box .ct-note { margin-top: 10px; color: var(--ink-2); }
+#ct-box .ct-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
+#ct-box .ct-mark { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#ct-box .ct-mark:hover { filter: brightness(1.08); }
+#ct-box .ct-credit { margin-left: auto; color: var(--ink-2); font-size: 0.85em; }
+
+/* The settings in fullscreen, where the toolbar is gone: there while YouTube's controls are, or while in use. The place is
+   between YouTube's own buttons at the top and its settings menu. */
+#ct-box .ct-menu { display: none; position: absolute; top: 72px; right: 24px; pointer-events: auto; font-size: 14px; }
+:fullscreen #movie_player:not(.ytp-autohide) .ct-menu, :fullscreen #ct-box .ct-menu:is(:hover, :focus-within) { display: block; }
+#ct-box summary { all: unset; display: block; width: 40px; border-radius: 6px; background: rgb(23 22 20 / 0.82); font-size: 22px; line-height: 40px; text-align: center; cursor: pointer; }
+#ct-box summary:hover, #ct-box [open] summary { background: var(--accent); color: var(--on-accent); }
+#ct-box .ct-panel { position: absolute; top: 48px; right: 0; width: max-content; }
+
+/* Where the keyboard is. Last, because "all: unset" on the buttons above removes it. */
+.ct-look :focus-visible, #ct-box :focus-visible { position: relative; z-index: 1; outline: 2px solid var(--accent); outline-offset: 2px; }

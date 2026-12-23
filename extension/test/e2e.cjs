@@ -9,6 +9,7 @@ const japanese = json3([
   [12, 20, "今日は天気がとても良かったので友達と一緒に公園まで散歩してからおいしいラーメンを食べに行きました"],
   [20, 26, "目を覚ましてから洗濯物を干した。"],
   [26, 32, "朝は洗濯、昼は料理、夜は映画。"],
+  [33, 40, "それから寝た。"],
 ]);
 const english = json3([
   [3, 6, "Yesterday I went"],
@@ -42,6 +43,12 @@ async function open(context) {
     p,
     word,
     line: p.locator("#ct-box .ct-jp"),
+    /** How far a part of the overlay ends above the player's bottom edge. */
+    above: (part = ".ct-jp") => p.evaluate((part) => {
+      const bottom = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
+      return Math.round(bottom("#movie_player") - bottom(`#ct-box ${part}`));
+    }, part),
+    fontSize: () => p.locator("#ct-box .ct-jp").evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize))),
     popup: p.locator("#ct-box .ct-pop"),
     paused: () => p.evaluate(() => document.querySelector("video").paused),
     pause: () => p.evaluate(() => document.querySelector("video").pause()),
@@ -66,12 +73,27 @@ async function soon(what, get, want) {
   check(got === want, what, got);
 }
 
-async function oneVideo(context, shots) {
+/** The extension's service worker, and what is stored. */
+async function storage(context) {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  const stored = () => worker.evaluate(() => chrome.storage.local.get());
-  const save = (settings) => worker.evaluate((s) => chrome.storage.local.set(s), settings);
+  return {
+    worker,
+    stored: () => worker.evaluate(() => chrome.storage.local.get()),
+    save: (settings) => worker.evaluate((s) => chrome.storage.local.set(s), settings),
+  };
+}
+
+/** The words whose window doesn't open, or doesn't fit into the player. Clicks them all. */
+const cutOff = (p) => p.evaluate(() => [...document.querySelectorAll("#ct-box .ct-word")].filter((b) => {
+  b.click();
+  const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
+  return !b.classList.contains("ct-picked") || top("#ct-box .ct-pop") < top("#movie_player");
+}).map((b) => b.textContent));
+
+async function oneVideo(context, shots) {
+  const { worker, stored, save } = await storage(context);
   check(context.pages().some((x) => x.url().endsWith("/about.html")), "the about page opens after installing", context.pages().map((x) => x.url()));
-  const { p, line, popup, word, paused, pause, play, seek, until } = await open(context);
+  const { p, line, popup, word, paused, pause, play, seek, until, fontSize } = await open(context);
   const shoot = async (name) => shots && (await p.locator("#movie_player").screenshot({ path: path.join(shots, `${name}.png`) }));
   const button = (name) => popup.getByRole("button", { name });
 
@@ -100,7 +122,7 @@ async function oneVideo(context, shots) {
   await play();
   await button("N5").click();
   await soon("an answer is saved…", async () => (await stored()).level, 5);
-  check((await popup.isHidden()) && !(await paused()), "…and the video plays on");
+  await soon("…and the question goes away", () => popup.isHidden(), true);
   await save({ known: [] });
   await pause();
 
@@ -133,14 +155,13 @@ async function oneVideo(context, shots) {
   }
 
   // Its size follows the player and the setting, and nothing overlaps, even with help on every word
-  const fontSize = (l) => l.evaluate((e) => Math.round(parseFloat(getComputedStyle(e).fontSize)));
   const resize = (width) => p.evaluate((w) => { document.getElementById("movie_player").style.width = w && `${w}px`; }, width);
   const sizes = [];
   for (const [width, size] of [[640, 1], [854, 1], [1280, 1], [1920, 1], [640, 0.8], [640, 1.25], [1280, 1.25], [1280, 0.8]]) {
     await resize(width);
-    await save({ size });
+    await save({ scale: size });
     await p.waitForFunction((z) => document.getElementById("ct-box").style.getPropertyValue("--z") === z, String(size));
-    sizes.push(await fontSize(line));
+    sizes.push(await fontSize());
     for (const [t, name, pick] of [[7, "short", "見"], [13, "long", "友"], [21, "laundry", "洗濯物"]]) {
       await seek(t, pick);
       const hits = await line.evaluate((e) => {
@@ -174,15 +195,11 @@ async function oneVideo(context, shots) {
         await save({ level: 6 });
         await p.waitForTimeout(300);
       }
-      const cut = await p.evaluate(() => [...document.querySelectorAll("#ct-box .ct-word")].filter((b) => {
-        b.click();
-        const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
-        return !b.classList.contains("ct-picked") || top("#ct-box .ct-pop") < top("#movie_player");
-      }).map((b) => b.textContent));
+      const cut = await cutOff(p);
       check(!cut.length, `every word's window stays inside the player at ${width} px, size ${size}, ${name} line`, cut);
     }
   }
-  check(sizes.join() === "18,19,28,42,14,23,35,23", "the text scales with the player and the setting", sizes);
+  check(sizes.join() === "18,18,23,34,14,23,28,18", "the text scales with the player and the setting", sizes);
   await seek(27, "料理");
   const alone = await line.evaluate((e) => {
     const player = document.getElementById("movie_player"), bad = [];
@@ -207,20 +224,28 @@ async function oneVideo(context, shots) {
   // The settings, changed in their own window while the video is open
   const settings = await context.newPage();
   await settings.goto(await worker.evaluate(() => chrome.action.getPopup({}))); // what the toolbar icon opens
-  const menu = (name) => settings.getByLabel(name);
+  const chosen = () => settings.locator("[aria-pressed=true]").allTextContents().then(String);
   const change = async (name, choice) => {
-    await menu(name).selectOption({ label: choice });
+    await settings.getByRole("group", { name }).getByRole("button", { name: choice }).click();
     await p.bringToFront();
   };
-  await soon("the settings window shows what is saved", async () => `${await menu("Kanji I can read").inputValue()} ${await menu("Text size").inputValue()}`, "6 0.8");
-  await change("Meanings under words", "hide");
+  await soon("the settings window shows what is saved, and else what is normal", chosen, "None yetあいう,When I point,Show,Small");
+  const focus = (page) => page.evaluate(() => `${document.activeElement.className} ${getComputedStyle(document.activeElement).outlineStyle}`);
+  await settings.keyboard.press("Tab");
+  check((await focus(settings)) === "ct-choice solid", "the keyboard's place shows there", await focus(settings));
+  await p.bringToFront();
+  await p.locator("#movie_player").focus();
+  for (let i = 0; i < 3; i++) await p.keyboard.press("Tab"); // YouTube's two buttons, then the first word
+  check(/^ct-word.* solid$/.test(await focus(p)), "…and on the words", await focus(p));
+  await p.evaluate(() => { reached.length = 0; }); // those keys were for YouTube
+  await change("Meanings", "Hide");
   await seek(1, "映");
   await soon("hidden meanings leave the readings", () => line.textContent(), "昨日きのうは一人ひとりで映画えいがを見みに行いった");
   for (const [width, size] of [[640, 0.8], [1280, 0.8], [640, 1], [1280, 1.25]]) {
     await resize(width);
     const heights = [];
     for (const level of [6, 1]) {
-      await save({ level, size });
+      await save({ level, scale: size });
       await p.waitForFunction(([z, some]) => document.getElementById("ct-box").style.getPropertyValue("--z") === z && !!document.querySelector("#ct-box rt") === some, [String(size), level === 6]);
       heights.push((await line.boundingBox()).height);
     }
@@ -231,22 +256,21 @@ async function oneVideo(context, shots) {
   await word("ちょっと").click();
   await popup.waitFor();
   check(/a little/.test(await popup.textContent()) && !(await popup.getByRole("button").count()), "a kana word then offers no help that wouldn't show", await popup.textContent());
-  await change("Meanings under words", "show");
+  await change("Meanings", "Show");
   await soon("changing a setting closes the word, or its button could do the opposite of what it says", () => popup.isHidden(), true);
-  await change("Kanji I can read", "N5");
+  await change("Which kanji", "N5");
   await seek(1, "映");
   await soon("…and back, at a new level", () => movie.textContent(), "映画えいがmovie");
-  await change("Text size", "large");
-  await soon("a new text size shows at once", () => fontSize(line), 35);
+  await change("Text size", "Large");
+  await soon("a new text size shows at once", fontSize, 28);
+  await soon("…and in the settings window", chosen, "N5雨友休,When I point,Show,Large");
   const translation = p.locator("#ct-box .ct-en");
   await seek(3.2, "映");
   await play();
   await p.mouse.move(5, 5); // off the subtitles
   await soon("the English line hides while the video plays", () => translation.isHidden(), true);
-  const still = await box();
-  await change("English line", "always");
+  await change("English line", "Always");
   await soon("…until the settings say 'always'", () => translation.isVisible(), true);
-  check(!(await paused()) && (await box()) === still, "…and it doesn't move the Japanese line", [still, await box()]);
   await pause();
 
   // Clicking words
@@ -258,14 +282,14 @@ async function oneVideo(context, shots) {
   };
   await seek(1, "映");
   await play();
-  await explains("行っ", "見に行く【みにいく】", "to go to see");
-  await explains("一", "一人【ひとり】", "one person");
+  await explains("行っ", "見に行く みにいく", "to go to see");
+  await explains("一", "一人 ひとり", "one person");
   await play();
   await soon("playing closes the popup", () => popup.isHidden(), true);
   await pause();
   await seek(21, "洗濯物");
   await laundry.click({ position: { x: (await laundry.boundingBox()).width - 6, y: 40 } });
-  check((await popup.textContent()).includes("洗濯物【せんたくもの】"), "a click on the end of 洗濯物 explains all of it", await popup.textContent());
+  check((await popup.textContent()).includes("洗濯物 せんたくもの"), "a click on the end of 洗濯物 explains all of it", await popup.textContent());
 
   // Marks
   await seek(1, "映");
@@ -296,7 +320,7 @@ async function oneVideo(context, shots) {
   await other.word("昨").click({ timeout: 15000 });
   await other.p.locator("#ct-box .ct-mark").click();
   check(!(await other.paused()), "a second tab doesn't ask for the level again");
-  check((await fontSize(other.line)) === 35 && (await other.p.locator("#ct-box.ct-english").count()) === 1, "…and uses the same settings", await fontSize(other.line));
+  check((await other.fontSize()) === 28 && (await other.p.locator("#ct-box.ct-english").count()) === 1, "…and uses the same settings", await other.fontSize());
   await p.bringToFront();
   await soon("a mark made there shows here", () => word("昨").textContent(), "昨日");
   await movie.click();
@@ -307,9 +331,9 @@ async function oneVideo(context, shots) {
 }
 
 async function moreVideos(context) {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  await worker.evaluate(() => chrome.storage.local.set({ level: 5 }));
-  const { p, line, popup, word, play, seek, until } = await open(context);
+  const { worker, save } = await storage(context);
+  await save({ level: 5 });
+  const { p, line, word, play, seek, until, above, fontSize } = await open(context);
   await p.evaluate(() => endAd());
   await play();
   await until("no question when the level is known", () => document.querySelector("#ct-box .ct-mean") && document.querySelector("#ct-box .ct-pop").hidden);
@@ -360,13 +384,194 @@ async function moreVideos(context) {
   await until("after an update, the page asks to be refreshed", () => /Refresh the page/.test(document.querySelector("#ct-box .ct-pop:not([hidden])")?.textContent));
   await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
   await until("…and still shows the subtitles", () => document.querySelector("#ct-box .ct-jp").textContent.includes("洗濯物"));
+  check((await fontSize()) === 23, "…in their own look", await fontSize());
+  const { x, y } = await word("洗濯物").boundingBox(), before = await above();
+  await p.mouse.move(x + 9, y + 30);
+  await p.mouse.down();
+  await p.mouse.move(x + 9, y - 70, { steps: 3 });
+  await p.mouse.up();
+  await soon("…which can still be dragged", above, before + 100);
+}
+
+async function placeAndFullscreen(context) {
+  const { stored, save } = await storage(context);
+  const { p, line, popup, word, paused, pause, play, seek, above, fontSize } = await open(context);
+  await p.evaluate(() => endAd());
+  await play();
+  await popup.getByRole("button", { name: "N5" }).click();
+  await soon("the video goes on by itself after the answer", paused, false);
+  const wake = () => p.mouse.move(300 + Math.random() * 20, 200); // over the picture, away from the subtitles
+  /** Where the line is, frame by frame, during this many milliseconds. */
+  const places = (time) => p.evaluate((time) => new Promise((done) => {
+    const line = document.querySelector("#ct-box .ct-jp"), start = performance.now(), seen = new Set();
+    const look = () => {
+      const { height, bottom } = line.getBoundingClientRect();
+      if (height) seen.add(Math.round(bottom)); // none between two lines
+      performance.now() - start < time ? requestAnimationFrame(look) : done([...seen]);
+    };
+    look();
+  }), time);
+  const middle = async () => {
+    const { x, y, width, height } = await line.boundingBox();
+    return [x + width / 2, y + height / 2];
+  };
+
+  // Low, and up above the controls (76 px high, 104 in fullscreen)
+  await soon("the line rests low while the video plays", above, 29);
+  await wake();
+  await soon("…goes up when YouTube shows its controls", above, 130);
+  await soon("…and sinks back when they hide", above, 29);
+  await p.mouse.move(640, 660); // where the line rests
+  await soon("…goes up from under the mouse", above, 130);
+  await soon("…sinks back under it", above, 29);
+  const bounces = await places(1500);
+  check(bounces.length === 1, "…and doesn't bounce", bounces);
+  const pointer = () => p.evaluate(() => getComputedStyle(document.elementFromPoint(640, 660)).cursor);
+  check((await pointer()) === "none", "…nor shows a pointer that YouTube has hidden", await pointer());
+  await wake();
+  await soon("the line is up again", above, 130);
+  await p.mouse.move(...(await middle()));
+  await p.waitForTimeout(2000);
+  check((await above()) === 130 && (await p.locator(".ytp-autohide").count()) === 1, "it stays up while the mouse is on it", await above());
+  await seek(4, "映");
+  await soon("…with its English", () => p.locator("#ct-box .ct-en").isVisible(), true);
+  await seek(31, "料理");
+  const between = await places(3500);
+  check(between.length === 1 && (await word("寝").isVisible()), "…and in the gap between two lines", between);
+  await p.mouse.move(5, 5);
+  await soon("…but not after that", above, 29);
+  await seek(4, "映");
+  await pause();
+  await soon("a pause brings it up too", above, 130);
+
+  // Room for the English line
+  await seek(7, "映");
+  check((await above(".ct-en")) >= 76, "the English stays clear of the progress bar", await above(".ct-en"));
+  await save({ english: true });
+  await play();
+  for (const [width, place] of [[854, 40], [1280, 44]]) {
+    await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
+    await seek(6.5, "映");
+    await soon(`"always" lifts the line a little, at ${width} px`, above, place);
+    check((await above(".ct-en")) >= 0, "…so two rows of English fit under it", await above(".ct-en"));
+    await seek(1, "映");
+    await p.waitForTimeout(400);
+    check((await above()) === place && (await p.locator("#ct-box .ct-en").isHidden()), "…and without English it stays there", await above());
+  }
+  await save({ english: false });
+
+  // Dragging. Presses on a word, moves by this much, and lets go.
+  const drag = async (up, steps = 8, button = "left") => {
+    await wake();
+    await seek(1, "映");
+    await p.waitForTimeout(400);
+    const { x, y, width, height } = await word("映").boundingBox();
+    await p.mouse.move(x + width / 2, y + height / 2);
+    await p.mouse.down({ button });
+    await p.mouse.move(x + width / 2, y + height / 2 - up, { steps });
+    await p.mouse.up({ button });
+  };
+  await p.evaluate(() => { reached.length = 0; });
+  await drag(4);
+  await soon("a click may wobble a little", () => popup.isVisible(), true);
+  check((await above()) === 130, "…and doesn't move the line", await above());
+  const { x, y } = await line.boundingBox();
+  await p.mouse.move(x + 4, y + 4); // beside the words
+  await p.mouse.down();
+  await p.mouse.move(x + 4, y - 96, { steps: 4 });
+  await p.mouse.up();
+  await p.waitForTimeout(400);
+  check((await above()) === 230 && (await popup.isVisible()), "a word's window stays open while the line is dragged", await above());
+  await save({ place: 0 });
+  await play();
+  await p.locator(".ytp-autohide").waitFor({ state: "attached" }); // until then a dropped line stays where it is
+  await drag(200, 8, "right");
+  check((await above()) === 130, "the right button doesn't either", await above());
+  await drag(200);
+  await soon("dragging the line up moves it", above, 330);
+  check((await popup.isHidden()) && !(await paused()), "…and isn't a click on the word");
+  check(Math.abs((await stored()).place - 330 / 720) < 0.002, "…its place is saved", (await stored()).place);
+  await soon("it stays there when the controls hide…", async () => (await p.locator(".ytp-autohide").count()) && above(), 330);
+  await wake();
+  await p.waitForTimeout(400);
+  check((await above()) === 330, "…and when they show", await above());
+  await drag(-270, 1);
+  await soon("a quick drag down works too", above, 60);
+  const dropped = await places(2000);
+  check(dropped.length === 1 && (await p.locator(".ytp-autohide").count()) === 1, "it stays where it's dropped, over the controls and when they hide", dropped);
+  await wake();
+  await soon("…and makes room for them the next time", above, 130);
+  await p.mouse.move(...(await middle()));
+  await p.mouse.down();
+  await p.mouse.move(640, 600, { steps: 4 });
+  const holding = await above();
+  await p.waitForTimeout(1500);
+  await p.mouse.move(640, 620);
+  check((await above()) === holding - 20, "holding still while dragging changes nothing", [holding, await above()]);
+  await p.mouse.up();
+  await drag(900);
+  await soon("it can't go so high that a word has no room", async () => (await line.boundingBox()).y > 240, true);
+  for (const width of [640, 1280]) {
+    await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
+    await seek(13, "友");
+    await p.waitForTimeout(400);
+    const cut = await cutOff(p);
+    check(!cut.length, `…every word's window is inside the player at ${width} px`, cut);
+    await play();
+    await seek(7, "映");
+  }
+  check((await p.evaluate(() => reached.length)) === 0, "no drag reaches the player", await p.evaluate(() => reached));
+  const other = await open(context);
+  await other.p.evaluate(() => { endAd(); document.querySelector("video").play(); });
+  await other.word("映").waitFor({ timeout: 15000 });
+  await soon("another tab has the line at the same place", other.above, await above());
+  await other.p.close();
+  await save({ place: 0 });
+
+  // The settings in fullscreen
+  const icon = p.locator("#ct-box summary"), panel = p.locator("#ct-box .ct-panel");
+  await wake();
+  await p.waitForTimeout(300);
+  check(await icon.isHidden(), "no settings button on the video while the toolbar is there");
+  await p.locator(".ytp-fullscreen-button").click();
+  await wake();
+  await soon("in fullscreen there is one", () => icon.isVisible(), true);
+  await soon("…and the line goes up above like and share", above, 180);
+  await p.mouse.move(...(await middle()));
+  await soon("…it goes away with the controls", () => icon.isHidden(), true);
+  check((await above()) === 180, "…although the line stays up under the mouse", await above());
+  await wake();
+  await icon.click();
+  const choose = (name, choice) => panel.getByRole("group", { name }).getByRole("button", { name: choice }).click();
+  check((await panel.locator("[aria-pressed=true]").allTextContents()).join() === "N5雨友休,When I point,Show,Normal", "it opens the same settings", await panel.locator("[aria-pressed=true]").allTextContents());
+  const covers = await panel.evaluate((e) => {
+    const a = e.getBoundingClientRect(), hits = (b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return ["#ct-box .ct-jp", ".ytp-chrome-bottom", ".ytp-fullscreen-metadata", ".ytp-fullscreen-quick-actions"].filter((s) => hits(document.querySelector(s).getBoundingClientRect())).concat(a.right > innerWidth ? "the edge" : []);
+  });
+  check(!covers.length, "…and covers nothing", covers);
+  await seek(1, "映");
+  await choose("Which kanji", "N3");
+  await choose("English line", "Always");
+  await choose("Text size", "Large");
+  await soon("a choice there works at once", async () => `${await word("映").textContent()} ${await p.locator("#ct-box .ct-en").isVisible()} ${await fontSize()}`, "映画 true 28");
+  await soon("…and is marked", () => panel.locator("[aria-pressed=true]").allTextContents().then(String), "N3猫忙怒,Always,Show,Large");
+  const { level, english, scale } = await stored();
+  check(`${level} ${english} ${scale}` === "3 true 1.25" && !(await paused()), "…and saved, while the video plays on", { level, english, scale });
+  await p.waitForTimeout(1800);
+  check(await panel.isVisible(), "the settings stay open while the mouse is on them");
+  check((await p.evaluate(() => reached.length)) === 0 && !(await p.evaluate(() => !!document.activeElement.closest("#ct-box"))), "no click there reaches the player, and the keys still do", await p.evaluate(() => reached));
+  await p.mouse.move(400, 300);
+  await soon("…and close when it rests elsewhere", () => icon.isHidden(), true);
+  await wake();
+  await soon("the button comes back…", () => icon.isVisible(), true);
+  check(await panel.isHidden(), "…without them");
 }
 
 (async () => {
   const extension = path.resolve(process.env.EXTENSION ?? path.join(__dirname, ".."));
   const run = (part, name) =>
     withExtension(extension, (context) => part(context, process.argv[2])).catch((e) => check(false, `${name} ran to its end`, e.message.split("\n").slice(0, 6).join(" ")));
-  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos")]);
+  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos"), run(placeAndFullscreen, "place and fullscreen")]);
   console.log(failed ? `${failed} FAILED` : "all passed");
   process.exit(failed ? 1 : 0);
 })();

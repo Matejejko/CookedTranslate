@@ -30,6 +30,7 @@ exports.withExtension = async (extension, work, options = {}) => {
 
 // Runs in the page. Behaves like YouTube's player where it's awkward: an ad first, a track list that comes late,
 // captions off, English when they're switched on, and nothing happens when the current track is picked again.
+// The controls hide when the mouse rests; their class and heights are from YouTube's own www-player.css (December 2026).
 // On the second video toggleSubtitlesOn is broken, and a track can only be picked while captions are on.
 function fakePlayer() {
   const auto = { languageCode: "ja", kind: "asr", vssId: "a.ja" }, made = { languageCode: "ja", vssId: ".ja" };
@@ -38,12 +39,21 @@ function fakePlayer() {
     second: { title: "夜の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto, made] },
     foreign: { title: "Morning walk", tracks: [{ languageCode: "en", kind: "asr", vssId: "a.en" }, made] },
   };
-  const player = document.getElementById("movie_player"), button = player.querySelector(".ytp-subtitles-button");
+  const player = document.getElementById("movie_player"), button = player.querySelector(".ytp-subtitles-button"), video = player.querySelector("video");
   const cached = new Set();
   let id = "", ready = false, track = {}, last = {};
   window.picks = []; // the tracks the extension picked
   window.reached = []; // clicks and keys that got through the overlay to the player
-  for (const type of ["click", "dblclick", "mousedown", "keydown"]) player.addEventListener(type, (e) => e.target !== button && reached.push(type));
+  for (const type of ["click", "dblclick", "pointerdown", "mousedown", "keydown"]) player.addEventListener(type, (e) => !e.target.closest(".ytp-chrome-bottom") && reached.push(type));
+  let rest;
+  const wake = () => {
+    player.classList.remove("ytp-autohide");
+    clearTimeout(rest);
+    rest = setTimeout(() => player.classList.toggle("ytp-autohide", !video.paused), 1000); // the real one waits 3 seconds
+  };
+  for (const type of ["mousemove", "play", "pause"]) player.addEventListener(type, wake, true);
+  player.querySelector(".ytp-fullscreen-button").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  document.onfullscreenchange = () => player.classList.toggle("ytp-big-mode", !!document.fullscreenElement);
   const show = (t) => {
     track = t;
     button.setAttribute("aria-pressed", String(!!t.vss_id));
@@ -73,11 +83,11 @@ function fakePlayer() {
     show({});
     setTimeout(() => (id = v), 300);
     setTimeout(() => (ready = true), 1000);
-    if (plays) player.querySelector("video").play();
+    if (plays) video.play();
   };
   const n = 8000 * 60, le = (v, bytes) => Array.from({ length: bytes }, (_, i) => (v >> (8 * i)) & 255), s = (t) => [...t].map((c) => c.charCodeAt(0));
   const header = [s("RIFF"), le(36 + n, 4), s("WAVEfmt "), le(16, 4), le(1, 2), le(1, 2), le(8000, 4), le(8000, 4), le(1, 2), le(8, 2), s("data"), le(n, 4)].flat();
-  player.querySelector("video").src = URL.createObjectURL(new Blob([new Uint8Array(header), new Uint8Array(n).fill(128)], { type: "audio/wav" })); // a minute of silence
+  video.src = URL.createObjectURL(new Blob([new Uint8Array(header), new Uint8Array(n).fill(128)], { type: "audio/wav" })); // a minute of silence
   window.endAd = () => {
     player.classList.remove("ad-showing");
     open_(new URLSearchParams(location.search).get("v"), false);
@@ -88,7 +98,16 @@ body { margin: 0; background: #0f0f0f; }
 #movie_player { position: relative; width: 1280px; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(#6b8794, #2c3d35); }
 video { position: absolute; width: 100%; height: 100%; }
 .ytp-caption-window-container { position: absolute; bottom: 60px; width: 100%; text-align: center; color: #fff; }
-.ytp-chrome-bottom { position: absolute; bottom: 0; width: 100%; height: 56px; background: linear-gradient(transparent, #000a); }
+.ytp-chrome-bottom { position: absolute; bottom: 0; z-index: 59; box-sizing: border-box; width: 100%; height: 76px; border-top: 8px solid #f008; background: #0006; } /* the red progress bar sits on top of the buttons */
+.ytp-fullscreen-metadata, .ytp-fullscreen-quick-actions { display: none; position: absolute; z-index: 59; color: #fff; font: 18px sans-serif; }
+.ytp-fullscreen-metadata { top: 24px; left: 24px; }
+.ytp-fullscreen-quick-actions { right: 24px; bottom: 128px; padding: 11px 90px; border-radius: 20px; background: #0006; }
+.ytp-big-mode .ytp-chrome-bottom { height: 104px; }
+.ytp-big-mode .ytp-fullscreen-metadata, .ytp-big-mode .ytp-fullscreen-quick-actions { display: block; }
+.ytp-autohide { cursor: none; }
+.ytp-autohide :is(.ytp-chrome-bottom, .ytp-fullscreen-metadata, .ytp-fullscreen-quick-actions) { opacity: 0; }
+:fullscreen #movie_player { width: 100vw !important; height: 100vh; aspect-ratio: auto; }
 </style><div id="movie_player" class="ad-showing" tabindex="-1"><video></video>
 <div class="ytp-caption-window-container">YouTube's own captions</div>
-<div class="ytp-chrome-bottom"><button class="ytp-subtitles-button" aria-pressed="false">CC</button></div></div><script>(${fakePlayer})()</script>`;
+<div class="ytp-fullscreen-metadata">The video's title</div><div class="ytp-fullscreen-quick-actions">like, share</div>
+<div class="ytp-chrome-bottom"><button class="ytp-subtitles-button" aria-pressed="false">CC</button><button class="ytp-fullscreen-button">fullscreen</button></div></div><script>(${fakePlayer})()</script>`;

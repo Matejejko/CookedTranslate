@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.1.1, meant as the first one in the Chrome Web Store ([how it gets there](docs/STORE.md)), for about 10 testers with the link. The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for. What comes next is in [the plan](docs/PLAN.md).
+**Status:** version 0.1.2, meant as the first one in the Chrome Web Store ([how it gets there](docs/STORE.md)), for about 10 testers with the link. The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for. What comes next is in [the plan](docs/PLAN.md).
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -17,11 +17,14 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
    - Words with kanji above your level show their reading above and a short meaning below.
    - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on every other word too, also on words without kanji.
    - Point at the subtitles, or pause, to see YouTube's English line.
-   - The CookedTranslate icon at the top right of the browser opens the settings: your kanji level, the English line (when you point, or always), the meanings (show or hide) and the text size. If you don't see the icon, it's behind the puzzle piece.
+   - The subtitles rest at the bottom and glide up while YouTube shows its controls. Drag them up or down, on a word or beside it. They stay there in every video.
+   - The CookedTranslate icon at the top right of the browser opens the settings: your kanji level, the English line (when you point, or always), the meanings (show or hide) and the text size. If you don't see the icon, it's behind the puzzle piece. In fullscreen, move the mouse: 火 at the top right of the video opens the same settings.
    - The CC button (or `c`) switches it off and on. Picking another subtitle language switches it off too.
 
 **Tell the Claude session** (one video with "Japanese (auto-generated)" subtitles and one with creator-made ones, in the normal view and in fullscreen):
-- Change each of the four settings while a video is open. Do the subtitles follow at once, without a refresh?
+- Do the subtitles glide up when YouTube's controls show, and back down after? Do they cover any of YouTube's buttons, above all in fullscreen?
+- Drag them, close the tab and open another video. Are they where you left them?
+- In fullscreen: does 火 show at the top right, clear of everything of YouTube's? Change each of the four settings there. Do the subtitles follow at once?
 - With the English line on "always": does anything cover it, or does something jump?
 - Can you read the meanings while the video plays? Are there too many in a line, or too few?
 - Which words show a wrong meaning or reading? Send the word and its sentence.

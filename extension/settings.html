@@ -1,44 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="ct-look">
 <meta charset="utf-8">
 <title>CookedTranslate: settings</title>
 <link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="look.css">
 <style>
-  /* The small window behind the toolbar icon. */
-  :root { color-scheme: dark; overflow-x: hidden; } /* Chrome rounds the window's width: half a pixel too much, and there's a scroll bar */
-  body { display: grid; grid-template-columns: max-content max-content; gap: 10px 20px; align-items: center; width: max-content;
-    margin: 0; padding: 14px 16px; background: #1c1c1e; color: #f1f1f1; font: 14px/20px system-ui, sans-serif; }
-  label { display: contents; }
-  select { padding: 5px 6px; border: 1px solid #55555a; border-radius: 6px; background: #2c2c2e; color: inherit; font: inherit; }
-  a { grid-column: 1 / -1; color: #b9d7ea; }
-  :focus-visible { outline: 2px solid #ffd54f; outline-offset: 2px; }
+  /* The small window behind the toolbar icon. The settings themselves come from src/form.ts. */
+  :root { overflow-x: hidden; } /* Chrome rounds the window's width: half a pixel too much, and there's a scroll bar */
+  body { width: max-content; margin: 0; padding: 12px 16px 14px; background: var(--paper); font: 14px/20px var(--font); }
+  h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 17px; font-weight: 760; letter-spacing: -0.02em; }
+  a { display: inline-block; margin-top: 12px; color: var(--ink-2); text-underline-offset: 3px; }
 </style>
-<label>Kanji I can read
-  <select name="level" title="JLPT levels from Jonathan Waller's JLPT Resources (http://www.tanos.co.uk/jlpt/), CC BY">
-    <option value="" hidden>choose…</option>
-    <option value="6">none yet</option>
-    <option value="5">N5</option>
-    <option value="4">N4</option>
-    <option value="3">N3</option>
-    <option value="2">N2</option>
-    <option value="1">N1</option>
-  </select></label>
-<label>English line
-  <select name="english">
-    <option value="false">when I point or pause</option>
-    <option value="true">always</option>
-  </select></label>
-<label>Meanings under words
-  <select name="meanings">
-    <option value="true">show</option>
-    <option value="false">hide</option>
-  </select></label>
-<label>Text size
-  <select name="size">
-    <option value="0.8">small</option>
-    <option value="1" selected>normal</option>
-    <option value="1.25">large</option>
-  </select></label>
+<h1><img src="icons/48.png" width="24" height="24" alt="">CookedTranslate</h1>
 <a href="about.html" target="_blank">How to use it, privacy, credits</a>
 <script src="dist/settings.js"></script>
 </html>
