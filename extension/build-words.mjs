@@ -2,7 +2,7 @@
 // reads one or two of them instead of the whole dictionary. Part of `npm run build`.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { wordShard } from "./src/engine.ts"; // Node 22.18+ runs TypeScript directly
+import { toHiragana, wordShard } from "./src/engine.ts"; // Node 22.18+ runs TypeScript directly
 
 const from = new URL("node_modules/@johnmorrisdotca/jisho/dist/data/words/", import.meta.url);
 const to = new URL("dist/dict/words/", import.meta.url);
@@ -11,17 +11,33 @@ const load = async (name) => {
   return (await Promise.all(files.map((f) => import(new URL(f, from))))).flatMap((m) => m.PIECE.rows.map((r) => r.split("\t")));
 };
 
-// The r files sort an entry's readings by kana; the e files (whole entries) have the main one first: 二人 = ふたり, ににん.
-const readings = new Map((await load(/^e\d+\.data\.js$/)).map(([id, , r]) => [id, r.split("|").map((x) => x.split("~")[0])]));
-const rank = ([reading, , flags]) => readings.get(flags.split("#")[1].padStart(5, "0")).indexOf(reading);
-const rows = (await load(/^r\d+\.data\.js$/)).map((cells) => ({ cells, rank: rank(cells) })).sort((a, b) => a.rank - b.rank);
+const entry = (flags) => flags.split("#")[1];
+const [perReading, hidden, entries] = await Promise.all([/^r\d+\.data\.js$/, /^xr\d+\.data\.js$/, /^x?e\d+\.data\.js$/].map(load));
+// The x files are what the package hides as sensitive. Its common words belong in subtitles (婦人, 奴ら, 不倫), the slang stays out.
+const known = new Set(perReading.map(([, , flags]) => entry(flags)));
+const all = [...perReading, ...hidden.filter(([, , flags]) => /^[a-z]*C/.test(flags) && !known.has(entry(flags)))];
+// The r files (one row per reading) sort an entry's readings by kana and leave out spellings that are irregular or "for searching
+// only". The e files (whole entries) have the main reading first (二人 = ふたり, ににん) and those spellings too (失くす, 完ぺき).
+const whole = new Map(entries.map(([id, forms, readings]) => [id, { forms, readings: readings.split("|").map((x) => x.split("~")[0]) }]));
+const taken = new Set(all.flatMap(([reading, forms]) => forms.split("|").map((form) => `${form}|${reading}`)));
+// 目をつむる isn't read めをつぶる, and お腹すく has no が to read.
+const fits = (form, reading, forms) =>
+  new RegExp(`^${toHiragana(form).replace(/[^ぁ-ゔー]+/g, ".+")}$`).test(toHiragana(reading)) &&
+  [..."がをにの"].every((kana) => form.includes(kana) || !forms.split("|").every((normal) => normal.includes(kana)));
+const rows = all.map(([reading, forms, flags, ...senses]) => {
+  const { forms: spelled, readings } = whole.get(entry(flags).padStart(5, "0"));
+  // Not for words normally in kana (行けない is "can't go", not いけない), and not if it's another word's own (鏡 for 鑑, 合える for 和える).
+  const more = [...spelled.matchAll(/([^|~]+)~(?:ateji,)?[si]K/g)].map((m) => m[1])
+    .filter((form) => forms && !taken.has(`${form}|${reading}`) && !/^(合える|基地外)$/.test(form) && fits(form, reading, forms));
+  return { cells: [reading, [forms, ...more].join("|"), flags, ...senses], rank: readings.indexOf(reading) };
+}).sort((a, b) => a.rank - b.rank);
 if (rows.length < 200_000 || rows[0].rank < 0) throw new Error("the dictionary package changed its format: check build-words.mjs");
 
 // The JLPT level of the words in Waller's lists goes behind the entry's number: …#1abc#5 is N5.
 const lists = JSON.parse(readFileSync(new URL("data/jlpt-words.json", import.meta.url), "utf8"));
 const listed = new Map(); // `word|reading`, or the reading alone if the word is normally written in kana -> level
 for (const n of [1, 2, 3, 4, 5]) for (const word of lists[`N${n}`].split(" ")) listed.set(word, n); // on two lists: the easier one
-const levels = new Map(), entry = (flags) => flags.split("#")[1];
+const levels = new Map();
 for (const { cells: [reading, forms, flags] } of rows) {
   const spellings = forms.split("|").map((form) => `${form}|${reading}`);
   if (!forms || /^[a-z]*C?U/.test(flags)) spellings.push(reading);
