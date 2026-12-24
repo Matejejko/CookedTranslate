@@ -118,8 +118,8 @@ const SAID: Record<string, string> = {
   床板: "ゆかいた", 数行: "すうぎょう", 港町: "みなとまち", 片端: "かたはし", 上方: "じょうほう", 柄: "がら", 天日: "てんぴ", 性根: "しょうね",
   干物: "ひもの", 強者: "きょうしゃ", 間中: "あいだじゅう", 城内: "じょうない", 空地: "あきち", 馬上: "ばじょう", 村中: "むらじゅう",
   島中: "しまじゅう", 家中: "いえじゅう", その後: "そのご", その他: "そのた", 灯: "ひ", 真中: "まんなか", 兄妹: "きょうだい",
-  半月: "はんつき", 出ろ: "でろ", 弾: "たま", 何分: "なんぷん", 来ら: "こら", 熱そ: "あつそ", 餃子: "ぎょうざ", 未だ: "いまだ", 幅広: "はばひろ",
-  集っ: "つどっ", 女: "おんな", 一分: "いっぷん", 二分: "にふん", 三分: "さんぷん", 三位: "さんい", 百歳: "ひゃくさい",
+  出ろ: "でろ", 何分: "なんぷん", 来ら: "こら", 熱そ: "あつそ", 餃子: "ぎょうざ", 未だ: "いまだ", 幅広: "はばひろ",
+  集っ: "つどっ", 女: "おんな", 三分: "さんぷん", 三位: "さんい", 百歳: "ひゃくさい",
   顏: "かお", 火傷: "やけど", 金星: "きんせい", 物心: "ものごころ", お家: "おうち", 肋骨: "ろっこつ", 傍: "そば", 値: "あたい", 完治: "かんち", 何人: "なんにん", 達: "たち", 潜り: "もぐり", 端: "はし",
 };
 
@@ -149,9 +149,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["十分", /_(くらい|ぐらい|ほど|程|間|後|前|以内|おき|ごと|かか|待|歩|休|煮|焼|茹|で着)/, /.+/, "じゅっぷん"], // ten minutes; else "enough"
   ["物", /[ァ-ヶー]_/, "ぶつ", "もの"], // アクション物
   ["柄", /(包丁|ナイフ|傘|刀|斧|鎌|ほうき|スコップ|フライパン)の_/, /.+/, "え"], // a handle; else a pattern
-  ["高", /_(すぎ|過ぎ)/, "だか", "たか"],
-  ["百", /_合/, /.+/, "ゆ"],
-  ["合", /百_/, /.+/, "り"], // 百合, a lily
+  ["百", /_合/, /.+/, "ゆ"], // 百合, a lily
   ["間", /ぬ_|束の_/, "あいだ", "ま"], // 知らぬ間に
   ["間", /もの_/, "かん", "あいだ"], // 何年もの間
   ["味", /(?<!人間|人情|真実|現実|新鮮|具体)_/, /^み$/, "あじ"], // チョコ味
@@ -165,8 +163,8 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["病", /_に(伏|倒|かか|冒|侵|苦)/, "びょう", "やまい"],
   ["均", /(100|１００|百)_/, /.+/, "きん"], // 100均
   ["月", /[\d０-９]_/, "つき", "がつ"], // 5月
+  ["半月", /_(切|型|形|板|状|を描)/, /.+/, "はんげつ"], // a half-moon; else half a month
   ["的", /(^|[ぁ-ん])_[をにがは]/, "てき", "まと"], // 的に当てる, but 積極的に
-  ["奉る", /_/, /^まつ/, "たてまつ"],
   ["額", /(私|俺|僕|彼女?|あなた|君|人|猿|子|母|父|男|女)の_|_に(?!な|達|し|上|のぼ|も|相|応|よ|入|飾|収)|_の(上|汗|傷|しわ|シワ|皺|熱|真ん中)|_を(拭|出|押|こす|付け|撃|合わせ)|_が(うず|痛|広)/, "がく", "ひたい"], // a forehead; else an amount
   ["兄", /_/, /^けい$/, "あに"],
   ["水", /[ぁ-ん、。]_/, "すい", "みず"],
@@ -180,7 +178,6 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["捻る", /_/, "ねじ", "ひね"],
   ["汚す", /[名誉面顔聖]を_/, "よご", "けが"],
   ["甘い", /_/, "うま", "あま"],
-  ["鈍い", /_/, "のろ", "にぶ"],
   ["辛い", /[食味麺鍋舌水]|料理|辛子|カレー|ラーメン|キムチ|ソース|スープ|スパイス/, "つら", "から"], // spicy; else painful
   ["温い", /_/, "ぬく", "ぬる"],
   ["過ぎる", /_/, "よぎ", "すぎ"],
@@ -261,12 +258,12 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["つまら", /_[んぬ]/, "つまらない", ""],
   ["くし", /失_/, "くす", ""],
   ["まっ", /停_/, "まる", ""],
-  ["まら", /停_/, "まる", ""],
   ["いるか", /_/, "いる", ""], // 誰かいるか？ isn't about dolphins
   ["知れ", /かも\s?_/, "かもしれない", "しれ"],
   ["いただき", /(?<![てで])_/, "いただく", ""], // ご覧いただきありがとう isn't about a summit
   ["ちなみ", /_/, "ちなみに", ""],
   ["時に", /[うたるのて]\s?_/, "時", "ときに", "名詞"], // っていう時に: "when", not "sometimes"
+  ...["弾ける", "弾け"].map((s): [string, RegExp, string, string] => [s, /(ピアノ|ギター|ベース|ウクレレ|バイオリン|曲|うま|上手)[^。、]*_|_(?![たて])/, "弾く", s.replace("弾", "ひ")]), // to be able to play; else to burst
   ["並べて", /_/, "並べる", "ならべて"],
   ["変", /_われ(る|ない|ます|ば|た)/, "変わる", "か"],
   ["われる", /変_/, "われる", "", "助動詞"],
@@ -274,6 +271,7 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["あまた", /じゃ_/, "また", "", "助詞"], // じゃあまたね
   ["じゃー", /_/, "じゃあ", "", "助詞"], // no thermos
   ["よーく", /_/, "よく", ""],
+  ...["うまく", "上手く"].map((s): [string, RegExp, string, string, string] => [s, /_(?!な[いか])/, s, s === "うまく" ? "" : "うまく", "副詞"]), // うまく描けた; else not tasty
   ["まして", /[てでりきしちみいけせれめえげべ]_/, "ます", "", "助動詞"], // 開いてまして
   ["春の", /_/, "春", "はるの", "名詞"],
   ["平野", /(?<!\p{Script=Han}|広い)_(?!部|地|[がはに]\s?(広|ひろ))/u, "平野", "ひらの", "人名"], // else 関東平野, a plain
@@ -295,13 +293,13 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
 const readings = (list: string): Record<string, string> => Object.fromEntries(list.split(" ").map((x) => [x[0], x.slice(1)]));
 // One-kanji words that the tokenizer takes for an ending when they follow a word like 昨日 or みんな: 昨日車で is くるま, not …しゃ.
 const OWN = readings(
-  "車くるま 家いえ 店みせ 人ひと 雨あめ 風かぜ 水みず 酒さけ 薬くすり 魚さかな 犬いぬ 虫むし 馬うま 体からだ 顔かお 口くち 手て 声こえ 歌うた 話はなし 物もの 味あじ " +
+  "車くるま 家いえ 店みせ 人ひと 雨あめ 風かぜ 水みず 酒さけ 薬くすり 魚さかな 犬いぬ 虫むし 馬うま 体からだ 顔かお 口くち 手て 声こえ 歌うた 話はなし 物もの " +
     "色いろ 形かたち 力ちから 心こころ 国くに 街まち 道みち 山やま 川かわ 島しま 橋はし 坂さか 池いけ 林はやし 城しろ 外そと 上うえ 下した 次つぎ 日ひ 時とき 光ひかり " +
-    "星ほし 石いし 草くさ 粉こな 油あぶら 皮かわ 骨ほね 紙かみ 箱はこ 袋ふくろ 玉たま 船ふね 神かみ 兄あに 墓はか 罪つみ 君きみ 金かね 女おんな 器うつわ",
+    "星ほし 石いし 草くさ 粉こな 油あぶら 皮かわ 骨ほね 紙かみ 箱はこ 袋ふくろ 玉たま 船ふね 神かみ 墓はか 罪つみ 君きみ 金かね 器うつわ",
 );
 // Adjectives that it takes for a noun or an ending before すぎ and そう: これ高そう is たか, not …だか.
 const STEM = readings(
-  "高たか 強つよ 弱よわ 長なが 短みじか 速はや 苦にが 旨うま 良よ 悪わる 寒さむ 熱あつ 重おも 軽かる 近ちか 痛いた 古ふる 薄うす 堅かた 低ひく 臭くさ 尊とうと 賢かしこ 酷ひど 幼おさな 温ぬる",
+  "高たか 強つよ 弱よわ 長なが 短みじか 速はや 苦にが 旨うま 良よ 悪わる 寒さむ 熱あつ 重おも 軽かる 近ちか 痛いた 古ふる 薄うす 堅かた 臭くさ 尊とうと 賢かしこ 酷ひど 幼おさな",
 );
 
 const told = ({ s, l }: Word): boolean => s in SAID || SAID_WHERE.some(([word]) => word === l);
@@ -356,8 +354,8 @@ export const wordShard = (key: string): number => toHiragana(key).codePointAt(0)
 // Common words that the ranking below gets wrong or can't find: what to look up first instead, for the word as it stands in
 // the line or for its dictionary form. Add to it when users report one.
 const INSTEAD: Record<string, string> = {
-  だれ: "誰", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 正しく: "正しい", 意外と: "意外",
-  熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", 生れる: "生まれる", なんか: "何か", ママ: "お母さん", 弾ける: "弾く", 出ろ: "出る", なれる: "なる",
+  だれ: "誰", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 意外と: "意外",
+  熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", なんか: "何か", ママ: "お母さん", 出ろ: "出る", なれる: "なる",
   すごく: "すごく", 凄く: "凄く", 推し: "推し", 突き当たり: "突き当たり", 効きめ: "効き目", 済み: "済み", 集っ: "集う", 均: "百均", 染む: "染みる", 熱そ: "熱い",
   本当は: "本当", 何らかの: "何らか",
 };
@@ -903,19 +901,24 @@ export const USUAL: Record<string, string> = {
   "上がり|あがり": "rise; just after",
   割と: "fairly, rather", 割に: "considering; rather", すんなり: "smoothly, easily", 打ち出す: "to present; to print", ただいま: "I'm home; just now", 脚光: "limelight",
   代物: "thing, stuff", 坊: "boy; monk", 管理: "management, control", 調達: "procuring, raising", 完: "complete; the end",
+  三分: "three minutes", 百歳: "a hundred years old",
+  うまく: "well, skillfully", 上手く: "well, skillfully", なるべく: "as much as possible", 在り方: "the way it should be", あり方: "the way it should be",
+  半月: "half month/half-moon",
+  汚す: "to soil; to disgrace", 甲: "shell; back of hand", 兄妹: "brother and sister", こちらこそ: "likewise, same here", おやつ: "snack",
+  何といっても: "above all, no doubt",
 };
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
 // they're in kana: anywhere else, a match is mostly a coincidence (する+と isn't "and then", 来+た isn't "all right").
 const PHRASES = new Set(
   ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
-    "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない ばからしい わがまま うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ うがい ひげ じゃんけん あらすじ " +
+    "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
     "どうぞよろしく いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
 );
 
 // Runs of words that have an entry, but hardly ever mean it: 変わっている is "has changed", not "to be unusual".
-const CHANCE = /^(変わってい?る|見てくれ|付いてい?る|年半|人君|彼の|(わ|我)が夫|物がある|いた事|気[づ付]かれ|行けません|来るべき|朝起き|彼の[娘女子]|行ってきまし|この上|これこれ|一分)$/;
+const CHANCE = /^(変わってい?る|見てくれ|付いてい?る|年半|彼の|(わ|我)が夫|物がある|気[づ付]かれ|行けません|来るべき|朝起き|彼の[娘女子]|行ってきまし|この上|一分)$/;
 
 /** お待ち -> 待ち, for the few polite forms that are one word to the tokenizer and none to the dictionary. */
 const plainly = (l: string): string => l.replace(/^[おご](?=\p{Script=Han})/u, "");
