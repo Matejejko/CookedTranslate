@@ -4,7 +4,7 @@ A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, w
 
 ## Status
 - **Confirmed on real YouTube by the founder ("It all works"):** version 0.1.2. The subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, the line glides and can be dragged, the settings work behind the toolbar icon and behind 火 in fullscreen.
-- **Version 0.2.0 is built, not yet tried on real YouTube:** help goes by the word's JLPT level instead of its kanji alone, fewer wrong readings and meanings, a calmer line (no holes, one block with the English line, new lines fade in). It passes `npm run e2e`, also from the unpacked ZIP.
+- **Version 0.2.0 is built, not yet tried on real YouTube:** help goes by the word's JLPT level instead of its kanji alone, fewer wrong readings and meanings, a calmer line (one block with the English line, new lines fade in, a gap between words only where two meanings would touch: in 37 of 300 real caption lines at N5, in 0.1.2 it was 112). It passes `npm run e2e`, also from the unpacked ZIP.
 - **Resting, by the founder's decision (December 2026): refine first.** No store, no 10 learners, no prices, no `worker/` and no AI meanings until they say so. The way into the store is written down in `docs/STORE.md`.
 - Next: the wrong words the founder reports from real videos.
 
