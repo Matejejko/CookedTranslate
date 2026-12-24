@@ -19,6 +19,7 @@ import {
   type Learner,
   type Line,
   type Unit,
+  videoAt,
   type Word,
 } from "./engine";
 import { button, DEFAULTS, el, setting, show } from "./form";
@@ -27,8 +28,10 @@ import { button, DEFAULTS, el, setting, show } from "./form";
 type JpLine = Line & { words?: Word[]; units?: Unit[]; asked?: boolean };
 
 const levels = kanjiLevels(jlpt);
-const jp = new Map<string, JpLine[]>(); // video id -> Japanese caption lines
-const en = new Map<string, Line[]>(); // video id -> YouTube's English translation
+/** A video can have Japanese captions by its creator and automatic ones, and the viewer can change between them. */
+const trackOf = (v: string, auto: boolean): string => (auto ? `${v} auto` : v);
+const jp = new Map<string, JpLine[]>(); // track -> Japanese caption lines
+const en = new Map<string, Line[]>(); // track -> YouTube's English translation of it
 const me: Learner = { level: 5, known: new Set(), unknown: new Set() };
 const prefs = { ...DEFAULTS, place: 0 }; // the other settings, and how high the line was dragged: a share of the player's height
 let loaded = false; // until stored marks arrive, saving would overwrite them with nothing
@@ -89,12 +92,13 @@ window.addEventListener("message", (e: MessageEvent) => {
   if (!v || !lines.length) return;
   const kind = !auto ? "" : lines.some((l) => l.at) ? ", automatic, with word times" : ", automatic, without word times";
   console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines${kind}`);
-  if (p.get("tlang") === "en") en.set(v, lines);
+  const track = trackOf(v, auto);
+  if (p.get("tlang") === "en") en.set(track, lines);
   else if (!p.has("tlang") && p.get("lang")?.startsWith("ja")) {
-    if (!jp.has(v)) jp.set(v, lines); // plain rows for now; a later copy waits for its words, so the furigana don't flicker
+    if (!jp.has(track)) jp.set(track, lines); // plain rows for now; a later copy waits for its words, so the furigana don't flicker
     ask({ type: "cut", lines, auto }).then(
       (cut: JpLine[]) => {
-        jp.set(v, cut);
+        jp.set(track, cut);
         version++;
       },
       (err) => console.warn("[CookedTranslate] tokenizer failed:", err),
@@ -208,6 +212,7 @@ function spread(line: HTMLElement): void {
 let ui: ReturnType<typeof makeOverlay> | undefined;
 let now: { video: HTMLVideoElement; lines: JpLine[] } | undefined; // what plays, as long as our line shows
 let drawn = ""; // which line is on screen, with which version of the words and marks
+let translated: Line[] | undefined; // the English its translation was taken from
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: HTMLElement | undefined; // the word whose popup is open
 let resume = false; // we paused the video, for a popup or a resting mouse, so we also start it again
@@ -319,16 +324,17 @@ function explain(b: HTMLElement, u: Unit): void {
 }
 
 function wordNodes(u: Unit): Node[] {
-  const name = (...text: (Node | string)[]) => {
-    const b = el("b", "", ...text);
+  const title = (w: string, r: string) => {
+    const b = el("b", "", w || r, ...(w && r ? [" ", el("span", "ct-read", r)] : []));
     b.lang = "ja";
     return b;
   };
-  const title = (e: Entry) => (e.w ? name(e.w, " ", el("span", "ct-read", e.r)) : name(e.r));
+  const also = (e: Entry) => el("div", "ct-also", title(e.w, e.r), " ", e.senses[0]?.join("; ") ?? "");
 
   const [best, ...others] = u.entries;
   const foot = el("div", "ct-foot");
-  if (!u.num && (u.r || (best && prefs.meanings))) { // only when it changes something: a kana word has just a meaning to show
+  const meaning = shortMeaning(u);
+  if (!u.num && (u.r || (meaning && prefs.meanings))) { // only when it changes something: a kana word has just a meaning to show
     const mark = () => {
       toggleMark(u, me, levels);
       save();
@@ -343,13 +349,9 @@ function wordNodes(u: Unit): Node[] {
   credit.title = "Meanings from JMdict, © EDRDG, used under its licence";
   foot.append(credit);
 
-  if (!best) return [name(u.l), el("div", "", "Not in the dictionary. Maybe a name?"), foot];
-  return [
-    title(best),
-    el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))),
-    ...others.map((e) => el("div", "ct-also", title(e), " ", e.senses[0]?.join("; ") ?? "")),
-    foot,
-  ];
+  if (!best || !meaning) // a name: what we know is how it's read
+    return [title(u.s, u.r), el("div", "", best ? "Probably a name. As a word:" : "Not in the dictionary. Maybe a name?"), ...u.entries.map(also), foot];
+  return [title(best.w, best.r), el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))), ...others.map(also), foot];
 }
 
 /** The one question at the first start. */
@@ -360,14 +362,17 @@ const levelNodes = (): Node[] => [
 
 function frame(): void {
   requestAnimationFrame(frame);
-  const v = new URLSearchParams(location.search).get("v");
+  const v = videoAt(location) ?? "";
   const player = document.getElementById("movie_player");
   const video = player?.querySelector("video");
-  // page-hook sets data-ct-off while captions are off or in another language, or an ad is playing.
-  const lines = v && !player?.hasAttribute("data-ct-off") ? jp.get(v) : undefined;
+  // page-hook sets data-ct-off while captions are off or in another language, or an ad is playing, and data-ct-auto while the
+  // automatic ones are on. As long as we don't have those, the others will do.
+  const auto = !!player?.hasAttribute("data-ct-auto");
+  const track = player?.hasAttribute("data-ct-off") ? undefined : [trackOf(v, auto), trackOf(v, !auto)].find((x) => jp.has(x));
+  const lines = track && jp.get(track);
   player?.classList.toggle("ct-on", !!lines); // hide YouTube's own captions while ours show
   now = video && lines ? { video, lines } : undefined;
-  if (!v || !player || !video || !lines) {
+  if (!player || !video || !lines) {
     if (ui) ui.box.hidden = true;
     return;
   }
@@ -390,12 +395,15 @@ function frame(): void {
 
   const t = video.currentTime;
   const line = currentLine(lines, t);
-  const key = `${v}|${line?.start}|${version}|${!!line?.units}|${en.has(v)}`;
+  const key = `${track}|${line?.start}|${version}|${!!line?.units}`;
+  if (key !== drawn || en.get(track) !== translated) { // it can come later than the line
+    translated = en.get(track);
+    ui.english.textContent = line ? englishFor(line, lines, translated ?? []) : "";
+  }
   if (key !== drawn) {
     const text = el("span", "", ...(line ? lineNodes(line) : []));
     ui.line.replaceChildren(...(line ? [text] : []));
-    if (!drawn.startsWith(`${v}|${line?.start}|`)) text.animate({ opacity: [0, 1] }, 100); // another line, not the same one again with its meanings
-    ui.english.textContent = line ? englishFor(line, lines, en.get(v) ?? []) : "";
+    if (!drawn.startsWith(`${track}|${line?.start}|`)) text.animate({ opacity: [0, 1] }, 100); // another line, not the same one again with its meanings
     drawn = key;
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);

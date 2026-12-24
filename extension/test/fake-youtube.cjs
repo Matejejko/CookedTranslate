@@ -82,8 +82,8 @@ function fakePlayer() {
   player.toggleSubtitlesOn = () => ready && !track.vss_id && id !== "second" && show(list()[0]);
   button.onclick = () => show(track.vss_id ? {} : list().find((t) => t.vss_id === last.vss_id) ?? list()[0]);
   window.pick = (vssId) => show(list().find((t) => t.vss_id === vssId)); // the viewer uses YouTube's own menu
-  window.open_ = (v, plays = true) => {
-    history.pushState({}, "", `/watch?v=${v}`); // the address changes before the player does
+  window.open_ = (v, address = `/watch?v=${v}`, plays = true) => {
+    history.pushState({}, "", address); // it changes before the player does
     ready = false;
     picks.length = 0;
     show({});
@@ -100,7 +100,7 @@ function fakePlayer() {
   };
   window.endAd = () => {
     player.classList.remove("ad-showing");
-    open_(new URLSearchParams(location.search).get("v"), false);
+    open_(new URLSearchParams(location.search).get("v"), undefined, false);
   };
 }
 exports.page = `<!doctype html><meta charset="utf-8"><title>fake YouTube</title><link rel="icon" href="data:,"><style>
