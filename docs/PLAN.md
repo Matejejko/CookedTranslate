@@ -33,8 +33,8 @@ YouTube tab
  │                 /api/timedtext json3 response; the player already attached YouTube's PO token,
  │                 so there is no bot wall. Then re-fetches the same URL + &tlang=en (same-origin).
  │                 Switches the player's Japanese captions on when the video is in Japanese.
- ├─ content.ts     parse json3 → lines → tokenize (kuromoji, runs locally) → user model → overlay
- └─ background.ts  tokenizer, dictionary, API calls
+ ├─ content.ts     parse json3 → lines → one sentence each (by the worker) → user model → overlay
+ └─ background.ts  tokenizer (kuromoji, runs locally), sentences, dictionary, API calls
         │  Pro, or the free "1 AI video/day": lines + content-word lemmas
         ▼
 Cloudflare Worker  /v1/gloss  /v1/me  /v1/restore  /v1/webhooks/paddle
@@ -48,6 +48,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
 - kuromoji (`@patdx/kuromoji`, Apache-2.0, with the IPADIC dictionary bundled in the extension) runs in the background service worker and gives the surface form, reading (for furigana) and dictionary form.
 - JMdict (CC BY-SA 4.0, credited to the EDRDG) gives the short meaning under every word above the learner's level, and the whole entry on a click: offline, in about 35 ms per line. All 265,000 rows are bundled, because the "common words" subset misses too much YouTube slang. It adds 15 MB, for about 33 MB in total. About 3,300 common words show a meaning written by hand instead of the dictionary's first one.
 - **How often it's wrong** (December 2026, level N5): of 300 helped words from YouTube captions nobody had looked at, 23 had a wrong reading or meaning if judged strictly (8%), 13 of them plainly (4%). Version 0.1.2 on the same places: 11% and 5%, and no help at all on 46 of them. On films and talks it was about 4% (3% plainly). Claude judged this, without knowing which version said what; nobody fluent has checked it. Then 12 of the 23 were fixed. What stays are names, titles, rare words, and words whose meaning depends on the scene (遅く: late or slow). The last kind is what the AI meanings can sell.
+- **One sentence per line** (`sentences`): YouTube breaks automatic captions wherever a row is full, and creators put two sentences into one caption, so people read ahead. The rows are cut anew, each line starting with its first spoken word. **Last count** (December 2026, captions nobody had looked at): of 200 lines before, 27 already showed the next sentence, and 9 of 200 since (Claude judged them mixed, without knowing which were which). What stays are plain endings without a 。, like なんだろう. Of 200 random cuts, 15 were in a wrong place (5 automatic, 10 creators'; the aim was 10). 6 of those had one cause, which was fixed afterwards; it wasn't counted again. These captions have no word times and spread each row's letters evenly; YouTube's own automatic files should have them.
 - Two JLPT lists, both Jonathan Waller's (CC BY), give the levels from N5 to N1: 8,225 **words** (`extension/data/jlpt-words.json`) and 2,531 **kanji** (`extension/data/jlpt-kanji.json`; 320 of them were missing there and got their level from their easiest word). The JLPT itself publishes no lists, so no such list is official.
 - One pure, unit-tested rule decides who sees what (`needsHelp`): the learner's own marks win. Otherwise a word above their level shows its reading and meaning, and an easier word with a harder kanji shows only the reading. For words on no list, the kanji decide. Marks are kept per dictionary form, so 行っ and 行きます share one.
 - The full English line comes from YouTube's own translated track (the `tlang=en` copy), which costs $0.
@@ -120,10 +121,10 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
    - If capture fails, fall back to reading YouTube's rendered `.ytp-caption-segment` with a MutationObserver. That works but gives no lookahead.
    - You: create the Cloudflare, Google AI Studio (billing on, $10 budget alert), Chrome Web Store and Paddle accounts. Paddle approval takes time, so apply this week. Talk to 10 learners, and try Migaku, Language Reactor and Trancy for 1 h each.
 2. **Weeks 2–4: free MVP.**
-   - Overlay, reading and meaning by level, level question, dictionary on click, known words, settings behind the toolbar icon and in fullscreen, a line that can be dragged, YouTube SPA navigation: built (version 0.1.2, works on real YouTube). Help by the word's level, fewer wrong readings and meanings, a calmer line: built (version 0.2.0).
+   - Overlay, reading and meaning by level, level question, dictionary on click, known words, settings behind the toolbar icon and in fullscreen, a line that can be dragged, YouTube SPA navigation: built (version 0.1.2, works on real YouTube). Help by the word's level, fewer wrong readings and meanings, a calmer line: built (version 0.2.0, runs on real YouTube). One sentence at a time, a video that waits, replay, 火 in both views: built (version 0.3.0).
    - In the Chrome Web Store as "Unlisted" ([STORE.md](STORE.md)), free and with no paywall yet, for **10 learners with the link**.
    - It goes public when at least 5 of the 10 used it on 3 or more days of their first week without a reminder, and the most common confusion is fixed.
-   - Study mode (auto-pause at the end of a line, replay) only if the testers ask for it: Language Reactor has it for free.
+   - Study mode: replay and the waiting video came early, in 0.3.0, because the founder asked for them, not the testers. An automatic pause after every sentence only if the testers ask for it. Language Reactor has all of it for free, so none of it is a reason to pay.
    - You: 30 min/week on real YouTube using the test checklist.
 3. **Weeks 4–6: Worker and AI.**
    - `/v1/me` ping. Until then the store's own numbers count the weekly users.
