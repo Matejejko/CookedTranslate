@@ -32,7 +32,7 @@ const spoken = json3([
   [16, 22, [["もう", 16], ["少し", 16.3], ["待っ", 16.7], ["て", 17], ["ほしい", 17.1], ["と", 17.5], ["言っ", 17.6], ["て", 17.8], ["い", 17.9]]],
   [18, 24, [["た", 18], ["らしい", 18.2], ["と", 18.6], ["いう", 18.7], ["話", 19], ["だっ", 19.3], ["た", 19.5]]],
 ]);
-const spokenEnglish = json3([[0.4, 5.2, "Hello everyone. Today we're"], [3.2, 8, "in front of the station"], [6.4, 13, "It's a very pretty shop"]]);
+const spokenEnglish = json3([[0.4, 5.2, "Hello everyone. Today we're"], [3.2, 8, "in front of the station"], [6.4, 13, "It's a very pretty shop"], [9, 12, "[Music]"]]);
 
 let failed = 0;
 const check = (ok, what, detail = "") => {
@@ -460,12 +460,12 @@ async function sentenceBySentence(context) {
   await p.waitForTimeout(300);
   check(await paused(), "the first question keeps the video paused, whatever the mouse does");
   await popup.getByRole("button", { name: "N5" }).click();
-  check(log.some((x) => x.includes("ja captions: 7 lines, automatic, with word times")), "the console says whether YouTube sent a time per word", log);
+  check(log.some((x) => x.includes("ja captions: 8 lines, automatic, with word times")), "the console says whether YouTube sent a time per word", log);
 
   // One sentence at a time. An automatic track says when each word is spoken.
   const expected = [
     [0.4, "皆さんこんにちは", "Hello everyone."], [2.4, "今日は駅の前の店に来ています", "Today we're in front of the station"],
-    [6.2, "とてもきれいな店です", "It's a very pretty shop"], [14, "昨日駅の前で会った友達が", ""], [16, "もう少し待ってほしいと言っていたらしいという話だった", ""],
+    [6.2, "とてもきれいな店です", "It's a very pretty shop"], [9, "[音楽]", "[Music]"], [14, "昨日駅の前で会った友達が", ""], [16, "もう少し待ってほしいと言っていたらしいという話だった", ""],
   ];
   await save({ level: 1, english: true }); // without readings and meanings, what stands there is what is said
   await p.evaluate(() => { document.querySelector("video").currentTime = 0; });
@@ -485,7 +485,7 @@ async function sentenceBySentence(context) {
   });
   await until("a video with automatic captions plays", () => window.done);
   const seen = (await p.evaluate(() => window.seen)).filter(([, jp]) => jp);
-  check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each line is one sentence, and a cut word is whole", seen);
+  check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each line is one sentence or a sound, and a cut word is whole", seen);
   check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
   check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the English that belongs to it", seen);
 

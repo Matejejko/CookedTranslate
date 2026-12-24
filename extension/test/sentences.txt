@@ -518,7 +518,7 @@
 物心ついた頃 物心(ものごころ)
 彼の娘だ 娘(むすめ)=daughter
 来るべきだ 来る(くる)=to come
-朝起きてすぐ 朝(あさ)=morning
+朝起きられない 朝(あさ)=morning
 金星と火星 金星(きんせい)=Venus
 覚えておける おける()=
 架空の話 架空(かくう)=fictional, imaginary
@@ -802,8 +802,20 @@
 演技を称えた 称え(たたえ)=to praise, honor
 阿波踊りの連 連(れん)=group
 上からぐりぐりする ぐりぐり()=rubbing, grinding
-元気もりもりだ もりもり()=heartily, lots
+もりもり食べる もりもり()=heartily, lots
+元気もりもりだ 元気もりもり(げんきもりもり)=full of energy
 長期に渡って安定する 長期に渡っ(ちょうきにわたっ)=to last a long time
 もう済みだ 済み(すみ)=to finish; to get by
 世界が広がっていく 世界が広がっ(せかいがひろがっ)=one's world widens
 整列済みのデータ 済み(ずみ)=already done
+庭に野バラが咲いた 野バラ(のばら)=wild rose
+雨降ってた 降っ(ふっ)=to fall
+それぞれ分けてた 分け(わけ)=to divide, share
+水入れて飲む 水(みず)=water
+普段着ない服 普段(ふだん)=usually
+私見たら驚いた 私(わたし)=I
+皮むきました 皮(かわ)=skin
+声かけてみた 声かけ(こえかけ)=saying something
+パッと見て分かる パッと見(ぱっとみ)=at a glance
+ぱっと見て分かる ぱっと見(ぱっとみ)=at a glance
+よろしくお願います お願い(おねがい)=please, request
