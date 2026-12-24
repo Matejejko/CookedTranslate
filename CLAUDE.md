@@ -3,22 +3,22 @@
 A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, where only the words above the learner's level show their reading and an English meaning. It's a paid product (freemium). **Read `docs/PLAN.md` first.** It covers the product, architecture, pricing, build order and the kill gates.
 
 ## Status
-- **Confirmed on real YouTube by the founder:** the subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, reading and meaning show on the hard words, and the settings behind the toolbar icon work (0.1.1).
-- **Version 0.1.2 is built, not yet tried on real YouTube:** the line rests low, glides up when YouTube shows its controls and can be dragged; 火 opens the settings in fullscreen; new look. All at the founder's request. It passes `npm run e2e`, also from the unpacked ZIP. The heights of YouTube's controls come from its stylesheet.
-- **Not yet in the Chrome Web Store.** The founder does that with `docs/STORE.md`: "Unlisted" first, for 10 learners with the link.
-- Next: fix what the founder and the 10 learners report. Then `worker/` with the AI meanings and the `/v1/me` ping. Study mode (auto-pause, replay) only if the testers ask for it.
+- **Confirmed on real YouTube by the founder ("It all works"):** version 0.1.2. The subtitles start by themselves with automatic and with creator-made Japanese captions, English videos are left alone, the line glides and can be dragged, the settings work behind the toolbar icon and behind 火 in fullscreen.
+- **Version 0.2.0 is built, not yet tried on real YouTube:** help goes by the word's JLPT level instead of its kanji alone, fewer wrong readings and meanings, a calmer line (no holes, one block with the English line, new lines fade in). It passes `npm run e2e`, also from the unpacked ZIP.
+- **Resting, by the founder's decision (December 2026): refine first.** No store, no 10 learners, no prices, no `worker/` and no AI meanings until they say so. The way into the store is written down in `docs/STORE.md`.
+- Next: the wrong words the founder reports from real videos.
 
 ## Layout
 - `extension/`: TypeScript, bundled by esbuild into `extension/dist/` (gitignored), tested with vitest.
   - `src/page-hook.ts`: MAIN world. The only file allowed to touch YouTube internals: copies the player's captions, switches Japanese ones on, and sets `data-ct-off` on the player when the overlay must hide.
-  - `src/engine.ts`: pure logic only (no DOM or chrome APIs): which entry fits a word (`findEntries`), joining cut-up words (`units`), the text under a word (`shortMeaning`), who gets help (`needsHelp`). Everything in it gets a unit test.
+  - `src/engine.ts`: pure logic only (no DOM or chrome APIs), and the word tables. In the order of use: `tokensOf` (closes a line break inside a word), `toWords` (readings), `findEntries` (which entry fits), `units` (joins cut-up words), `shortMeaning` (the text under a word), `needsHelp` (who sees what). Every rule gets a unit test or a sentence.
   - `src/content.ts`: isolated world, the subtitle overlay and its popup (word, level question, refresh notice), where the line stands, and dragging it. The line's height never depends on what it shows.
   - `src/form.ts`: the settings as buttons, used three times: in the window behind the toolbar icon (`settings.html`, `src/settings.ts`), behind 火 in fullscreen, and as the question at the first start. Each click saves one value to `chrome.storage.local` under the setting's name, and `apply()` in `content.ts` takes it over in every open tab.
   - `look.css`: the look of the overlay (`manifest.json` puts it on youtube.com), the settings window and the help page. The colours are those of Shiori's dark theme, the founder's other extension. Orange (#f97316) means "your choice" or "press here", nothing else; the readings are one shade lighter to stay legible.
   - `src/background.ts`: service worker that hosts the tokenizer (`@patdx/kuromoji`) and the dictionary (JMdict), and opens `about.html` after installing.
-  - `build-words.mjs`: part of the build. Splits JMdict (npm `@johnmorrisdotca/jisho`) into 256 files in `dist/dict/words`.
-  - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores the entries and meanings), `test/e2e.cjs` (the real extension on the fake YouTube page of `test/fake-youtube.cjs`).
-  - `data/jlpt-kanji.json`: Waller's JLPT kanji lists (CC BY; the credit string inside must stay).
+  - `build-words.mjs`: part of the build. Splits JMdict (npm `@johnmorrisdotca/jisho`) into 256 files in `dist/dict/words`, each entry with its main reading first and its JLPT level.
+  - `test/engine.test.ts` (vitest), `test/lookup.mjs` (scores the entries and meanings, compares the readings with the JLPT lists, and checks every line of `test/sentences.txt`), `test/e2e.cjs` (the real extension on the fake YouTube page of `test/fake-youtube.cjs`).
+  - `data/jlpt-words.json`, `data/jlpt-kanji.json`: Waller's JLPT lists (CC BY; the credit strings inside must stay).
   - `about.html` (how to use it, privacy, credits; opens after installing and from the settings) and `NOTICE.txt` (licences of bundled work). Both are part of the package.
   - `store-images.cjs`: draws `icons/*.png` and the pictures in `docs/store/`. Run it when the overlay looks different.
 - `site/privacy.html`: the privacy policy the store links to. `worker/` and the landing page: not started.
@@ -35,7 +35,14 @@ A Chrome extension (MV3) for learning Japanese from YouTube: graded subtitles, w
 - The server must never receive video IDs or URLs. That's a privacy promise in the plan.
 - Before the extension saves or sends anything new, `site/privacy.html`, `about.html` and the privacy answers in `docs/STORE.md` change.
 - Keep to the plan's current milestone. "Out of scope until users ask" means no.
-- A wrong word: add its sentence to the list in `test/lookup.mjs` first. Then fix it in `engine.ts`: wrong meaning → `USUAL`, wrong reading → `SAID` (always) or `SAID_WHERE` (only next to certain words), wrong entry → the ranking or `INSTEAD`. These tables are written by hand and nobody fluent has checked them yet, so a tester with good Japanese overrules them.
+- **A wrong word:** add its sentence to `test/sentences.txt` first (`sentence word(reading)=meaning`, `_` is a line break). Then fix it in a table in `engine.ts`; each has a comment on how its rows work:
+  - wrong meaning → `USUAL`, at most 20 letters. The key is the word, or `word|reading` with the entry's main reading if two entries are written alike.
+  - wrong reading → `SAID` (always), `SAID_WHERE` (only next to certain words), `OWN` (昨日車で: a word, not an ending), `STEM` (高そう), `NAMES` (people: reading, no meaning)
+  - another word that is written the same → `MISTAKEN`; the wrong entry → `INSTEAD`, or the ranking in `findEntries`
+  - joined by chance → `CHANCE`; a set phrase cut up → `PHRASES`
+  - Every row needs a sentence that fails without it: take the row out once and look. Half of them had none until that was tried.
+  - These tables are written by hand and nobody fluent has checked them yet, so a tester with good Japanese overrules them.
+- **How often is it wrong?** Count random helped words in real captions nobody has looked at, and judge them without knowing which version said what. Your own example sentences hide the mistakes: they said 1% when it was 6%. YouTube makes other mistakes than films, so use real captions: YODAS (`espnet/yodas` on Hugging Face: `ja000` by creators, `ja100` automatic). They're for counting only, never commit or ship them. The last count is in `docs/PLAN.md`.
 
 ## At every store release
 The steps are at the end of `docs/STORE.md`. The dictionary update in there isn't optional: the EDRDG's licence asks for regular ones. New bundled code or data needs its licence in `NOTICE.txt`. Once something costs money, the store description has to say so.
