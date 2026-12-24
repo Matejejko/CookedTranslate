@@ -20,6 +20,7 @@ import {
   toWord,
   toWords,
   units,
+  videoAt,
   type Learner,
   type Line,
   type Unit,
@@ -42,6 +43,26 @@ describe("parseJson3", () => {
       { start: 0, end: 1.5, text: "こんにちは世界" },
       { start: 61.5, end: 63.5, text: "二行 目" },
     ]);
+  });
+
+  it("takes out characters that nobody sees, or they cut words in two", () => {
+    const json = JSON.stringify({ events: [{ dDurationMs: 1000, segs: [{ utf8: "\u200b\u200b \u200b体育\u00ad" }, { utf8: "館\ufeff \u200b" }] }] });
+    expect(parseJson3(json)).toEqual([{ start: 0, end: 1, text: "体育館" }]);
+  });
+
+  const captions = (...rows: [from: number, to: number, utf8: string][]) =>
+    JSON.stringify({ events: rows.map(([from, to, utf8]) => ({ tStartMs: from * 1000, dDurationMs: (to - from) * 1000, segs: [{ utf8 }] })) });
+
+  it("joins captions that start together: only one line shows at a time", () => {
+    const json = captions([0, 2, "来るのだ！"], [0, 3, "行かない！"], [3, 4, "ぶつ"], [3, 4, "ぶつ"], [5, 9, "待て"], [5, 6, "はい"]);
+    expect(parseJson3(json)).toEqual([{ start: 0, end: 3, text: "来るのだ！ 行かない！" }, { start: 3, end: 4, text: "ぶつ" }, { start: 5, end: 9, text: "待て はい" }]);
+    expect(parseJson3(json, true)).toHaveLength(6); // automatic rows know the time of each letter, which a joined text wouldn't
+  });
+
+  it("makes one line of a sound that goes on, and leaves a creator's brackets alone", () => {
+    const json = captions([0, 4, "[音楽]"], [4, 8, "[音楽]"], [10, 12, "[音楽]"], [12, 13, "[拍手]"]);
+    expect(parseJson3(json, true)).toEqual([[0, 8, "[音楽]"], [10, 12, "[音楽]"], [12, 13, "[拍手]"]].map(([start, end, text]) => ({ start, end, text, sound: true })));
+    expect(parseJson3(json)[0]).toEqual({ start: 0, end: 4, text: "[音楽]" });
   });
 
   it("returns no lines when there are no events", () => {
@@ -91,9 +112,13 @@ describe("sentences", () => {
     expect(rows.map((r) => [r.start, r.end])).toEqual([[0, 2.7], [2.7, 7.7]]); // the first row ends where the second begins
     expect(seen(rows, true)).toEqual([[0, 2.5, "今日は駅です"], [2.5, 9.2, "明日は 山です"]]);
   });
-  it("ends an automatic line at a silence, and leaves out what isn't speech", () => {
-    const rows = parseJson3(file({ 今日は: 0, 駅: 4000, です: 4400 }, { "[音楽]": 6000 }, { 山: 9000, です: 9300 }), true);
-    expect(seen(rows, true)).toEqual([[0, 2.2, "今日は"], [4, 6.5, "駅です"], [9, 15.5, "山です"]]);
+  it("ends an automatic line at a silence, and gives a sound its own, however many rows it has", () => {
+    const rows = parseJson3(file({ 今日は: 0, 駅: 4000, です: 4400 }, { "[音楽]": 6000 }, { "[音楽]": 7000 }, { 山: 9000, です: 9300 }), true);
+    expect(seen(rows, true)).toEqual([[0, 2.2, "今日は"], [4, 6, "駅です"], [6, 9, "[音楽]"], [9, 15.5, "山です"]]);
+  });
+  it("shows no sound in the middle of a sentence, nor for less than a second", () => {
+    const rows = parseJson3(file({ 今日は: 0 }, { "[拍手]": 1000 }, { 駅です: 2000 }, { "[笑い]": 3000 }, { 山です: 3900 }), true);
+    expect(seen(rows, true)).toEqual([[0, 3.9, "今日は駅です"], [3.9, 10.4, "山です"]]);
   });
   it("keeps a particle with the line before, however long the speaker waits", () => {
     expect(seen(parseJson3(file({ 山: 0, は: 3000, 駅: 3500, です: 3800 }), true), true)).toEqual([[0, 3.5, "山は"], [3.5, 6.5, "駅です"]]);
@@ -142,6 +167,12 @@ describe("englishFor", () => {
     const lines = [line(0.4, 2.4), line(2.4, 6.2), line(6.2, 14)], english = [line(0.4, 3.2, "Hello. Today we're"), line(3.2, 6.4, "in front of it"), line(6.4, 9, "Pretty")];
     expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["Hello.", "Today we're in front of it", "Pretty"]);
   });
+  it("puts [Music] under [音楽], and no sentence there", () => {
+    const music = { ...line(4, 9), sound: true as const }, lines = [line(0, 4), music, line(9, 12)];
+    expect(lines.map((l) => englishFor(l, lines, [line(0, 5, "Hello."), { ...line(5, 8.5, "[Music]"), sound: true }, line(8.5, 12, "Bye.")]))).toEqual(["Hello.", "[Music]", "Bye."]);
+    expect(lines.map((l) => englishFor(l, lines, [line(0, 12, "Hello. Bye.")]))).toEqual(["Hello.", "", "Bye."]);
+    expect(englishFor(lines[0]!, lines, [{ ...line(3, 8, "[Music]"), sound: true }])).toBe("");
+  });
 });
 
 describe("jumpTo", () => {
@@ -151,6 +182,18 @@ describe("jumpTo", () => {
     expect(jumpTo(lines, 4, 0)).toBe(0); // in a pause: the last one said
     expect(jumpTo(lines, 1, -1)).toBe(0);
     expect(jumpTo(lines, 10, 1)).toBeUndefined();
+  });
+  it("skips sounds: in music, S says the last sentence again", () => {
+    const music = { start: 13, end: 20, text: "[音楽]", sound: true as const }, all = [...lines, music, { start: 20, end: 22, text: "" }];
+    expect([0, -1, 1].map((by) => jumpTo(all, 15, by))).toEqual([9, 5, 20]);
+    expect(jumpTo([music], 15, 0)).toBeUndefined();
+  });
+});
+
+describe("videoAt", () => {
+  it("knows the addresses of a video, also of a live stream's recording", () => {
+    const at = (path: string) => videoAt(new URL(path, "https://www.youtube.com"));
+    expect(["/watch?v=abc&t=9", "/live/abc?si=x", "/", "/@someone/live", "/shorts/abc"].map(at)).toEqual(["abc", "abc", undefined, undefined, undefined]);
   });
 });
 

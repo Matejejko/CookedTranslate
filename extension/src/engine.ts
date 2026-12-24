@@ -5,6 +5,7 @@ export interface Line {
   end: number;
   text: string;
   at?: number[]; // when each letter is said, spaces not counted. Only automatic captions know it.
+  sound?: true; // [音楽] or [拍手] in automatic captions: it has a row of its own, and nobody says it
 }
 
 interface Json3Event {
@@ -15,19 +16,34 @@ interface Json3Event {
 
 const letters = (s: string): number => s.replace(/\s/g, "").length;
 
+/** The id of the video at this address. A link to a live stream, or to its recording later, is /live/ID. */
+export const videoAt = ({ search, pathname }: { search: string; pathname: string }): string | undefined =>
+  new URLSearchParams(search).get("v") ?? pathname.match(/^\/live\/([^/]+)/)?.[1];
+
 /**
  * YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON.
- * Automatic rows roll up: one still shows while the next is spoken, so here it ends there. And their [音楽] is no speech.
+ * Automatic rows roll up: one still shows while the next is spoken, so here it ends there. Music that lasts comes as many rows.
  */
 export function parseJson3(json: string, auto = false): Line[] {
   const events: Json3Event[] = JSON.parse(json).events ?? [];
   const lines: Line[] = [];
   for (const ev of events) {
-    const segs = (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? ""), from: ((ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0)) / 1000 }));
+    // Styled captions are padded with characters that nobody sees, and one inside a word would cut it in two.
+    const segs = (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? "").replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, ""), from: ((ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0)) / 1000 }));
     const text = segs.map((s) => s.text).join("").replace(/\n/g, " ").trim();
     if (!text) continue;
     const start = (ev.tStartMs ?? 0) / 1000, end = start + (ev.dDurationMs ?? 0) / 1000, before = lines.at(-1);
     if (auto && before) before.end = Math.min(before.end, start);
+    if (auto && /^\[[^\]]*\]$/.test(text)) {
+      if (before?.sound && before.text === text && start - before.end < 1.5) before.end = end;
+      else lines.push({ start, end, text, sound: true });
+      continue;
+    }
+    if (!auto && before?.start === start) { // two speakers at once, in two captions
+      if (before.text !== text) before.text += ` ${text}`;
+      before.end = Math.max(before.end, end);
+      continue;
+    }
     lines.push({ start, end, text });
     if (!segs.some((s) => s.from > start)) continue;
     // Only a word's start is known. Its letters take up to 0.2 s each; what's left until the next word is a pause.
@@ -36,7 +52,7 @@ export function parseJson3(json: string, auto = false): Line[] {
       return Array.from({ length: n }, (_, j) => from + j * each);
     });
   }
-  return auto ? lines.filter((l) => !/^\[.*\]$/.test(l.text)) : lines;
+  return lines;
 }
 
 /** The line on screen at time t: the latest-starting line that covers t (auto-caption lines overlap). */
@@ -49,10 +65,11 @@ export function currentLine<T extends Line>(lines: T[], t: number): T | undefine
 /**
  * The English for one of the Japanese lines. YouTube translates whole captions, or automatic rows at places of their own.
  * Has one of them as many sentences as there are Japanese lines meanwhile, then each line gets its own. Else it all goes to
- * the line that is said in the middle of it, and a line without any shows what it shares most time with.
+ * the line that is said in the middle of it, and a line without any shows what it shares most time with. [Music] only ever
+ * belongs to [音楽].
  */
 export function englishFor(line: Line, lines: Line[], english: Line[]): string {
-  const shared = (e: Line, l = line) => Math.min(e.end, l.end) - Math.max(e.start, l.start); // seconds
+  const shared = (e: Line, l = line) => (e.sound === l.sound ? Math.min(e.end, l.end) - Math.max(e.start, l.start) : 0); // seconds
   const near = english.filter((e) => shared(e) > 0).sort((a, b) => a.start - b.start);
   const own = near.flatMap((e) => {
     const parts = lines.filter((l) => shared(e, l) > 0), says = e.text.split(/(?<=[.!?…]["”')]?)\s+/), middle = (e.start + e.end) / 2;
@@ -62,9 +79,9 @@ export function englishFor(line: Line, lines: Line[], english: Line[]): string {
   return own.length ? own.join(" ") : near.sort((a, b) => shared(b) - shared(a))[0]?.text ?? "";
 }
 
-/** Where to go to hear the sentence at time t again (0), the one before it (-1) or the next (1). In a pause it's the last one said. */
+/** Where to go to hear the sentence at time t again (0), the one before it (-1) or the next (1). In a pause or music it's the last one said. */
 export function jumpTo(lines: Line[], t: number, by: number): number | undefined {
-  const starts = [...new Set(lines.map((l) => l.start))]; // two captions can start together
+  const starts = [...new Set(lines.filter((l) => !l.sound).map((l) => l.start))]; // two captions can start together
   return starts[Math.max(0, starts.filter((s) => s <= t).length - 1 + by)];
 }
 
@@ -414,17 +431,32 @@ function newSentence(k: Token[], i: number, pause: boolean): boolean {
   return pause || /^(でも|じゃあ)$/.test(next.surface_form) || /^(接続詞|感動詞|フィラー)$/.test(next.pos) || (tail !== "" && (tail !== "か" || last.surface_form === "う")); // not 行くか どうか
 }
 
+/**
+ * The tokenizer loses the letters behind two emoji: 🇯🇵日本の旅 is 🇯🇵の旅 to it. So it reads ・ for everything that JavaScript
+ * counts as two letters, emoji and rare kanji, and its tokens get them back.
+ */
+const withEmoji = (tokenize: (text: string) => Token[]) => (text: string): Token[] => {
+  const all = [...text];
+  if (all.length === text.length) return tokenize(text);
+  let at = 0;
+  return tokenize(all.map((c) => (c.length > 1 ? "・" : c)).join("")).map((t) => {
+    const s = all.slice(at, (at += t.surface_form.length)).join("");
+    return s === t.surface_form ? t : { ...t, surface_form: s, basic_form: s };
+  });
+};
+
 const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
 
 /**
  * Captions -> lines with one sentence each, so nobody reads what only comes later. Creators' captions are split where a
  * sentence ends. Automatic ones break wherever a row is full, also inside words: their rows are joined first, and a long
- * sentence goes on in the next line.
+ * sentence goes on in the next line. A sound is a line of its own, but not in the middle of a sentence or for less than a second.
  */
 export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[]): (Line & { words: Word[] })[] {
   type Part = [from: number, to: number]; // of the tokens
   const out: (Line & { words: Word[] })[] = [];
   let text = "", at: number[] = [];
+  tokenize = withEmoji(tokenize);
 
   /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
   const cut = (end: number, more: boolean) => {
@@ -481,14 +513,16 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
     [text, at] = [k.slice(rest).map((t) => t.surface_form).join(""), at.slice(pos[rest])];
   };
 
-  lines.forEach((line, i) => {
-    const n = letters(line.text), next = lines[i + 1];
+  const spoken = lines.filter((l) => !l.sound);
+  spoken.forEach((line, i) => {
+    const n = letters(line.text), next = spoken[i + 1];
     if (/[a-z0-9]$/i.test(text) && /^[a-z0-9]/i.test(line.text)) text += " ";
     text += line.text;
     at = at.concat(line.at ?? Array.from({ length: n }, (_, j) => line.start + ((line.end - line.start) * j) / n));
     if (!auto || !next || next.start - at.at(-1)! > 1.5) cut(line.end, false);
     else if (text.length > 500) cut(line.end, true); // the tokenizer's time grows with the square of the length
   });
+  for (const l of lines) if (l.sound && l.end - l.start >= 1 && !out.some((o) => o.start < l.start && l.end < o.end)) out.push({ ...l, words: toWords(tokenize(l.text)) });
   out.sort((a, b) => a.start - b.start); // two speakers' captions can overlap
   // A line stays until the next one, for 1.5 s at most. Without that its box would vanish for a moment.
   out.forEach((line, i) => (line.end = Math.max(line.end, Math.min(line.end + 1.5, out[i + 1]?.start ?? Infinity))));
@@ -1094,6 +1128,9 @@ const plainly = (l: string): string => l.replace(/^[おご](?=\p{Script=Han})/u,
 /** The dictionary files a click on this word needs: one or two. */
 export const shardsFor = ({ s, l }: Word): number[] => [...new Set([INSTEAD[s] ?? INSTEAD[l] ?? l, l, s, plainly(l)].map(wordShard))];
 
+// What follows a verb and no noun: 水入れて, 普段着ない.
+const GOES_ON = /^(て.*|た([いくらり].*)?|な[いかくけ].*|ま[すしせ])$/;
+
 // 行ける -> 行く: most can-do forms have no entry of their own.
 const PLAIN: Record<string, string> = { え: "う", け: "く", げ: "ぐ", せ: "す", て: "つ", ね: "ぬ", べ: "ぶ", め: "む", れ: "る" };
 const plain = (l: string): string => l.replace(/([えけげせてねべめれ])る$/, (_, e: string) => PLAIN[e]!);
@@ -1125,14 +1162,15 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
     // 3人目 isn't 人目 (attention), 三つ目 isn't "three-eyed", 100万人 isn't 万人 (everybody), 1日中 isn't 日中 (daytime).
     if (last.s === "目" ? words[i]!.num || /^[三四]つ$/.test(head) : words[i - 1]?.num && (last.num || last.s === "中" || (words[i]!.num && /^(頃|ごろ|あたり|当た?り)$/.test(last.s)))) continue;
     const said = words.slice(i, j + 1).map((w) => w.r || toHiragana(w.s)).join("");
-    // As a verb before as a noun: 気を付け+て is from 気を付ける, not the command "attention!", and 説明+し isn't 説明し.
-    // 寝+ず isn't 寝ぬ, an old word. 保+湿し is 保湿 and し.
-    const forms = last.p !== "動詞" ? [last.s, last.l === "ぬ" ? last.s : last.l] : last.l === "する" ? [last.l] : [last.l, last.s];
+    // As a verb before as a noun: 気を付け is from 気を付ける, not the command "attention!", and 説明+し isn't 説明し. Never as a noun
+    // if the verb goes on: 水入れ+て isn't 水入れ, a water vessel. 寝+ず isn't 寝ぬ, an old word. 保+湿し is 保湿 and し.
+    const goesOn = !/^([おご]\p{Script=Han}.*|声かけ|パッと見|ぱっと見|.*[さゃ]い)$/u.test(head + last.s) && GOES_ON.test(words[j + 1]?.s ?? "");
+    const forms = last.p !== "動詞" ? [last.s, last.l === "ぬ" ? last.s : last.l] : last.l === "する" || goesOn ? [last.l] : [last.l, last.s];
     if (last.p === "動詞" && KANJI.test(head) && /^\p{Script=Han}し$/u.test(last.s)) forms.push(last.s[0]!);
 
     // こう言って isn't こう言う in the sense of "such": in another form, it has to be a verb.
     for (const form of new Set(forms)) if (![form, last.s].some((x) => CHANCE.test(head + x))) runs.push([head + form, said, j - i + 1, last.p === "動詞" && last.s !== last.l && form !== last.s && form !== last.s[0]]);
-    if (last.p === "動詞" && KANJI.test(head) && plain(last.l) !== last.l) runs.push([head + plain(last.l), said, j - i + 1, true, able(j)]); // 解り+合える
+    if (last.p === "動詞" && KANJI.test(head) && last.l !== "てる" && plain(last.l) !== last.l) runs.push([head + plain(last.l), said, j - i + 1, true, able(j)]); // 解り+合える
     const no = (head + last.s).match(/^(.+)ありません$/); // 間違い+あり+ませ+ん
     if (no) runs.push([`${no[1]}ない`, said, j - i + 1]);
   }
@@ -1172,6 +1210,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
       if (hit) {
         hit.score = Math.max(hit.score, score);
         hit.exact ||= exact;
+        if (forms.includes(key)) hit.entry.w = key; // 野バラ is on the row of another reading than 野ばら
       } else {
         const w = forms.includes(key) ? key : inKana ? "" : forms[0]!;
         const entry = { id, w, r: reading, senses: senses.map((x) => x.split("¦").slice(1)), n, level: +level, can };
