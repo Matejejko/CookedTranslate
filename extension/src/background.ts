@@ -1,7 +1,7 @@
 // Service worker: one Japanese tokenizer (kuromoji + IPADIC) and one dictionary (JMdict) for all tabs,
 // so each YouTube tab doesn't load its own 18 MB.
 import { TokenizerBuilder, type LoaderConfig } from "@patdx/kuromoji";
-import { canLookUp, findEntries, shardsFor, tokensOf, toWords, type Entry, type Word } from "./engine";
+import { canLookUp, findEntries, sentences, shardsFor, type Entry, type Line, type Word } from "./engine";
 
 type Tokenizer = Awaited<ReturnType<TokenizerBuilder["build"]>>;
 
@@ -18,10 +18,11 @@ const loader: LoaderConfig = { loadArrayBuffer: async (name) => (await gunzip(na
 // the tokenizer (under a second here). Move it to an offscreen document if users notice.
 let tokenizer: Promise<Tokenizer> | undefined;
 
-async function tokenize(lines: string[]): Promise<Word[][]> {
+/** Caption lines -> one line per sentence, with its words. */
+async function cut(lines: Line[], auto: boolean): Promise<Line[]> {
   try {
     const t = await (tokenizer ??= new TokenizerBuilder({ loader }).build());
-    return lines.map((l) => toWords(tokensOf(l, (text) => t.tokenize(text))));
+    return sentences(lines, auto, (text) => t.tokenize(text));
   } catch (e) {
     tokenizer = undefined; // let the next video retry
     throw e;
@@ -43,8 +44,8 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   const work =
-    msg?.type === "tokenize" && Array.isArray(msg.lines)
-      ? tokenize(msg.lines.map(String))
+    msg?.type === "cut" && Array.isArray(msg.lines)
+      ? cut(msg.lines, !!msg.auto)
       : msg?.type === "lookup" && Array.isArray(msg.words)
         ? lookUp(msg.words)
         : undefined;

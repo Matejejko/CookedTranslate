@@ -3,13 +3,16 @@ import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
   currentLine,
+  englishFor,
   findEntries,
   furigana,
   japaneseTrack,
+  jumpTo,
   kanjiLevels,
   needsHelp,
   parseJson3,
   SAMPLES,
+  sentences,
   shortMeaning,
   toggleMark,
   toHiragana,
@@ -18,6 +21,7 @@ import {
   toWords,
   units,
   type Learner,
+  type Line,
   type Unit,
   type Word,
 } from "../src/engine";
@@ -63,6 +67,90 @@ describe("currentLine", () => {
   it("returns nothing in a gap and at a line's end", () => {
     expect(currentLine(lines, 7)).toBeUndefined();
     expect(currentLine(lines, 9)).toBeUndefined();
+  });
+});
+
+describe("sentences", () => {
+  // a tokenizer for the few words below: です ends a sentence, は is a particle, the rest are nouns
+  const tokenize = (text: string) =>
+    (text.match(/です|[は。「」\s]|[^です。は「」\s]+/g) ?? []).map((s) => ({
+      surface_form: s, basic_form: s, pos: s === "です" ? "助動詞" : s === "は" ? "助詞" : "名詞", pos_detail_1: "一般", pos_detail_2: "*",
+    }));
+  const seen = (lines: Line[], auto: boolean) => sentences(lines, auto, tokenize).map((l) => [l.start, l.end, l.text]);
+  /** An automatic caption file as YouTube sends it: rows of words with their times in ms, each shown for five seconds. */
+  const file = (...rows: Record<string, number>[]) =>
+    JSON.stringify({
+      events: rows.map((row) => {
+        const [from] = Object.values(row);
+        return { tStartMs: from, dDurationMs: 5000, segs: Object.entries(row).map(([utf8, t]) => ({ utf8, ...(t !== from && { tOffsetMs: t - from! }) })) };
+      }),
+    });
+
+  it("shows each automatic sentence from its first word, wherever the rows break", () => {
+    const rows = parseJson3(file({ 今日: 0, は: 300, 駅: 600, です: 1200, 明: 2500 }, { 日: 2700, "は ": 3000, 山: 3400, です: 4000 }), true);
+    expect(rows.map((r) => [r.start, r.end])).toEqual([[0, 2.7], [2.7, 7.7]]); // the first row ends where the second begins
+    expect(seen(rows, true)).toEqual([[0, 2.5, "今日は駅です"], [2.5, 9.2, "明日は 山です"]]);
+  });
+  it("ends an automatic line at a silence, and leaves out what isn't speech", () => {
+    const rows = parseJson3(file({ 今日は: 0, 駅: 4000, です: 4400 }, { "[音楽]": 6000 }, { 山: 9000, です: 9300 }), true);
+    expect(seen(rows, true)).toEqual([[0, 2.2, "今日は"], [4, 6.5, "駅です"], [9, 15.5, "山です"]]);
+  });
+  it("keeps a particle with the line before, however long the speaker waits", () => {
+    expect(seen(parseJson3(file({ 山: 0, は: 3000, 駅: 3500, です: 3800 }), true), true)).toEqual([[0, 3.5, "山は"], [3.5, 6.5, "駅です"]]);
+  });
+  it("splits a creator's caption by its letters: nobody knows when each word is said", () => {
+    expect(seen([{ start: 10, end: 20, text: "今日は駅です。明日は山です。" }], false)).toEqual([[10, 15, "今日は駅です。"], [15, 21.5, "明日は山です。"]]);
+    expect(seen([{ start: 0, end: 5, text: "駅です 「明日は山です」" }], false)).toEqual([[0, 1.364, "駅です"], [1.364, 6.5, "「明日は山です」"]]);
+  });
+  it("sorts the lines of two people who speak at once", () => {
+    const lines = [{ start: 0, end: 8, text: "駅です。山です。" }, { start: 2, end: 6, text: "明日は駅です。" }];
+    expect(seen(lines, false).map(([start, , text]) => [start, text])).toEqual([[0, "駅です。"], [2, "明日は駅です。"], [4, "山です。"]]);
+  });
+  it("shows no line for less than a second", () => {
+    expect(seen([{ start: 0, end: 2, text: "駅です。明日は山です。" }], false)).toEqual([[0, 3.5, "駅です。明日は山です。"]]);
+    expect(seen([{ start: 0, end: 2, text: "明日は山です。駅です。" }], false)).toEqual([[0, 3.5, "明日は山です。駅です。"]]);
+  });
+  it("leaves a line until the next one, but not for more than 1.5 s", () => {
+    const lines = [[0, 2], [3, 4], [10, 11]].map(([start, end]) => ({ start: start!, end: end!, text: "駅です" }));
+    expect(seen(lines, false).map(([, end]) => end)).toEqual([3, 5.5, 12.5]);
+  });
+  it("reads a long automatic text in pieces, without cutting a sentence there", () => {
+    const text = "今日は大きい駅です".repeat(200), sizes: number[] = [], rows = [...text.matchAll(/.{1,13}/g)].map(({ 0: s }, i) => ({ start: i * 3, end: i * 3 + 3, text: s }));
+    const lines = sentences(rows, true, (t) => (sizes.push(t.length), tokenize(t)));
+    expect(Math.max(...sizes)).toBeLessThan(530); // kuromoji's time grows with the square of it
+    expect(new Set(lines.map((l) => l.text))).toEqual(new Set(["今日は大きい駅です"]));
+    expect(lines).toHaveLength(200);
+  });
+  it("keeps two English words apart that stood in two rows", () => {
+    expect(seen([{ start: 0, end: 2, text: "今日はnew" }, { start: 2, end: 4, text: "york駅です" }], true)).toEqual([[0, 5.5, "今日はnew york駅です"]]);
+  });
+});
+
+describe("englishFor", () => {
+  const line = (start: number, end: number, text = "") => ({ start, end, text });
+  it("shares out the sentences of a caption that was split", () => {
+    const lines = [line(0, 4), line(4, 10)];
+    expect(lines.map((l) => englishFor(l, lines, [line(0, 10, "It's a station. Tomorrow it's a mountain.")]))).toEqual(["It's a station.", "Tomorrow it's a mountain."]);
+    expect(lines.map((l) => englishFor(l, lines, [line(0, 10, "A station, tomorrow a mountain.")]))).toEqual(["A station, tomorrow a mountain.", "A station, tomorrow a mountain."]);
+  });
+  it("gives each row of an automatic translation to the line it's said in", () => {
+    const lines = [line(0, 4), line(4, 9), line(9, 10), line(20, 25)], english = [line(0, 3, "a"), line(3, 6, "b"), line(6, 8, "c"), line(8.4, 9.8, "d")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["a", "b c", "d", ""]);
+    expect(englishFor(line(2.8, 3.4), lines, english)).toBe("b"); // too short for any: the one it shares most time with
+  });
+  it("starts the English of a line in the middle of a row where its sentence does", () => {
+    const lines = [line(0.4, 2.4), line(2.4, 6.2), line(6.2, 14)], english = [line(0.4, 3.2, "Hello. Today we're"), line(3.2, 6.4, "in front of it"), line(6.4, 9, "Pretty")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["Hello.", "Today we're in front of it", "Pretty"]);
+  });
+});
+
+describe("jumpTo", () => {
+  const lines = [0, 5, 5, 9].map((start) => ({ start, end: start + 3, text: "" }));
+  it("finds the start of this sentence, the one before and the next", () => {
+    expect([0, -1, 1].map((by) => jumpTo(lines, 6, by))).toEqual([5, 0, 9]);
+    expect(jumpTo(lines, 4, 0)).toBe(0); // in a pause: the last one said
+    expect(jumpTo(lines, 1, -1)).toBe(0);
+    expect(jumpTo(lines, 10, 1)).toBeUndefined();
   });
 });
 

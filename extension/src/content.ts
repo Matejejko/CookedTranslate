@@ -1,11 +1,14 @@
-// Isolated world: the subtitle overlay. Words above the learner's level get their reading above and their meaning
-// below, a click on a word explains it, and YouTube's English line shows on hover, on pause or always. The line rests low,
-// goes up when YouTube shows its controls, and can be dragged. How it all looks is in ../look.css.
+// Isolated world: the subtitle overlay. It shows the sentence that is being said. Words above the learner's level get their
+// reading above and their meaning below, a click on a word explains it, and YouTube's English line shows on hover, on pause
+// or always. The line rests low, goes up when YouTube shows its controls, and can be dragged. S says the sentence again, and
+// the video can wait while the mouse rests on it. How it all looks is in ../look.css.
 import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
   currentLine,
+  englishFor,
   furigana,
+  jumpTo,
   kanjiLevels,
   needsHelp,
   parseJson3,
@@ -20,7 +23,7 @@ import {
 } from "./engine";
 import { button, DEFAULTS, el, setting, show } from "./form";
 
-/** words come from the tokenizer, for all lines at once; units need the dictionary, so they come line by line. */
+/** words come from the service worker, for all lines at once; units need the dictionary, so they come line by line. */
 type JpLine = Line & { words?: Word[]; units?: Unit[]; asked?: boolean };
 
 const levels = kanjiLevels(jlpt);
@@ -39,6 +42,7 @@ function apply(s: Record<string, unknown>): void {
   if (typeof s.english === "boolean") prefs.english = s.english;
   if (typeof s.meanings === "boolean") prefs.meanings = s.meanings;
   if (typeof s.scale === "number") prefs.scale = s.scale; // was "size" up to 0.1.1, when "normal" was larger
+  if (typeof s.waits === "boolean") prefs.waits = s.waits;
   if (typeof s.place === "number") prefs.place = s.place;
   if (Array.isArray(s.known)) me.known = new Set(s.known);
   if (Array.isArray(s.unknown)) me.unknown = new Set(s.unknown);
@@ -75,28 +79,28 @@ window.addEventListener("message", (e: MessageEvent) => {
   const { url, body } = e.data;
   if (typeof url !== "string" || typeof body !== "string") return;
   const p = new URL(url, location.href).searchParams;
-  const v = p.get("v");
+  const v = p.get("v"), auto = p.get("kind") === "asr"; // YouTube's translation of an automatic track says so too
   let lines: Line[];
   try {
-    lines = parseJson3(body);
+    lines = parseJson3(body, auto);
   } catch {
     return; // not json3: nothing to show
   }
   if (!v || !lines.length) return;
-  console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines`);
+  const kind = !auto ? "" : lines.some((l) => l.at) ? ", automatic, with word times" : ", automatic, without word times";
+  console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines${kind}`);
   if (p.get("tlang") === "en") en.set(v, lines);
   else if (!p.has("tlang") && p.get("lang")?.startsWith("ja")) {
-    addWords(v, lines).catch((err) => console.warn("[CookedTranslate] tokenizer failed:", err));
+    if (!jp.has(v)) jp.set(v, lines); // plain rows for now; a later copy waits for its words, so the furigana don't flicker
+    ask({ type: "cut", lines, auto }).then(
+      (cut: JpLine[]) => {
+        jp.set(v, cut);
+        version++;
+      },
+      (err) => console.warn("[CookedTranslate] tokenizer failed:", err),
+    );
   }
 });
-
-async function addWords(v: string, lines: JpLine[]): Promise<void> {
-  if (!jp.has(v)) jp.set(v, lines); // plain text for now; a later copy waits for its words, so the furigana don't flicker
-  const words: Word[][] = await ask({ type: "tokenize", lines: lines.map((l) => l.text) });
-  lines.forEach((l, i) => Object.assign(l, { words: words[i], text: words[i]!.map((w) => w.s).join("") })); // a gap may be gone
-  jp.set(v, lines);
-  version++;
-}
 
 /** Fetches what a line's words mean. Called for the line on screen and the next one, so meanings don't pop in late. */
 function look(line: JpLine | undefined): void {
@@ -138,6 +142,21 @@ function draggable(wrap: HTMLElement, box: HTMLElement): void {
   });
 }
 
+/**
+ * With "Waits when I point" the video stops while the mouse rests on the line; only crossing it doesn't count. It starts
+ * with the first real movement: Chrome also sends pointerenter when the line glides under a mouse that lies still.
+ */
+function waiting(wrap: HTMLElement): void {
+  wrap.addEventListener("pointermove", () => {
+    if (prefs.waits && !rest) rest = window.setTimeout(() => now && pause(now.video), 250);
+  });
+  wrap.addEventListener("pointerleave", () => {
+    clearTimeout(rest);
+    rest = 0;
+    if (!picked && shown !== "level") playOn();
+  });
+}
+
 const place = (box: HTMLElement) => box.style.setProperty("--place", `${prefs.place * 100}cqh`);
 
 function makeOverlay() {
@@ -147,14 +166,18 @@ function makeOverlay() {
   popup.hidden = true;
   popup.setAttribute("aria-live", "polite");
   const english = el("div", "ct-en");
-  const wrap = el("div", "ct-wrap", line, english);
+  const again = button("ct-again", () => replay(0), "↺");
+  again.title = "Hear it again (S). One sentence back: A. One forward: D.";
+  again.ariaLabel = "Hear it again";
+  const wrap = el("div", "ct-wrap", line, english, again);
   const icon = el("summary", "", "火");
   icon.lang = "ja";
   icon.title = icon.ariaLabel = "CookedTranslate settings";
-  const menu = el("details", "ct-menu", icon, el("div", "ct-panel", setting("level"), setting("english"), setting("meanings"), setting("scale")));
+  const menu = el("details", "ct-menu", icon, el("div", "ct-panel", setting("level"), setting("english"), setting("meanings"), setting("scale"), setting("waits")));
   const box = el("div", "ct-look", wrap, popup, menu);
   box.id = "ct-box";
   draggable(wrap, box);
+  waiting(wrap);
   new ResizeObserver(() => spread(line)).observe(box); // the text grows with the player
   // Keep clicks and keys inside the overlay away from YouTube's player (play/pause, fullscreen, shortcuts, double speed while the button is held).
   for (const type of ["click", "dblclick", "pointerdown", "mousedown", "keydown"]) box.addEventListener(type, (e) => e.stopPropagation());
@@ -162,7 +185,7 @@ function makeOverlay() {
   box.addEventListener("mousedown", (e) => {
     if ((e.target as Element).closest("button, summary, .ct-wrap")) e.preventDefault();
   });
-  return { box, line, popup, english, menu };
+  return { box, wrap, line, popup, english, menu };
 }
 
 /** A meaning may hang over the words next to its own. Where two would touch, or one would leave the box, their words move apart. */
@@ -183,10 +206,12 @@ function spread(line: HTMLElement): void {
 }
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
+let now: { video: HTMLVideoElement; lines: JpLine[] } | undefined; // what plays, as long as our line shows
 let drawn = ""; // which line is on screen, with which version of the words and marks
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: HTMLElement | undefined; // the word whose popup is open
-let resume = false; // we paused the video for a popup, so we also start it again
+let resume = false; // we paused the video, for a popup or a resting mouse, so we also start it again
+let rest = 0; // the timer that pauses it, set once while the mouse is on the line
 let stopped = false; // …for the level question, which does it only once
 
 /** The word as written. When the learner needs help: the reading over its kanji, and the meaning under it if the word is new, too. */
@@ -235,18 +260,65 @@ function pause(video: HTMLVideoElement): void {
   resume = true;
 }
 
-/** A click on a word: pause, and show what it means. */
-function explain(b: HTMLElement, u: Unit): void {
-  const video = b.closest("#movie_player")?.querySelector("video");
-  if (!video) return;
-  closePopup();
-  pause(video);
-  picked = b;
-  b.classList.add("ct-picked");
-  openPopup("word", ...wordNodes(u, video));
+const play = (video: HTMLVideoElement) => void video.play().catch(() => {}); // it rejects if something pauses it again at once
+
+function playOn(): void {
+  if (now && resume) play(now.video);
 }
 
-function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
+/** Closes the word's window or the settings, if one is open. The video plays on if the window had stopped it. */
+function close(): boolean {
+  const open = !!picked || !!ui?.menu.open;
+  if (ui) ui.menu.open = false;
+  if (picked) {
+    closePopup();
+    if (!prefs.waits || !ui!.wrap.matches(":hover")) playOn(); // or it waits until the mouse leaves the line
+  }
+  return open;
+}
+
+/** Plays the sentence again (0), the one before it (-1) or the next one (1). */
+function replay(by: number): void {
+  const to = now && jumpTo(now.lines, now.video.currentTime, by);
+  if (to === undefined) return;
+  clearTimeout(rest); // it isn't set anew before the mouse has left the line
+  now!.video.currentTime = to;
+  play(now!.video);
+}
+
+// shortcut: in a 360° video these keys also turn the picture, and there ours win. Make them a setting if someone minds.
+const JUMPS: Record<string, number> = { a: -1, s: 0, d: 1 };
+window.addEventListener("keydown", (e) => {
+  const at = e.composedPath()[0], by = JUMPS[e.key?.toLowerCase()]; // Chrome's autofill sends events without a key
+  if (!now || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  if (at instanceof HTMLElement && (at.isContentEditable || at.matches("input, textarea, select"))) return; // a comment, the search
+  if (by !== undefined) replay(by);
+  else if (e.key !== "Escape" || !close()) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+// A click on the picture beside an open window only closes it: YouTube would pause or play as well.
+let beside = false;
+for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+  window.addEventListener(type, (e) => {
+    if (!(e.target instanceof Element && e.target.matches("#movie_player, #movie_player video, #movie_player .html5-video-container"))) return;
+    if (type === "pointerdown") beside = close();
+    if (beside) e.stopPropagation();
+  }, true);
+}
+
+/** A click on a word: pause, and show what it means. */
+function explain(b: HTMLElement, u: Unit): void {
+  if (!now) return;
+  closePopup();
+  pause(now.video);
+  picked = b;
+  b.classList.add("ct-picked");
+  openPopup("word", ...wordNodes(u));
+}
+
+function wordNodes(u: Unit): Node[] {
   const name = (...text: (Node | string)[]) => {
     const b = el("b", "", ...text);
     b.lang = "ja";
@@ -260,8 +332,7 @@ function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
     const mark = () => {
       toggleMark(u, me, levels);
       save();
-      closePopup();
-      if (resume) video.play();
+      close();
     };
     foot.append(button("ct-mark", mark, needsHelp(u, me, levels) ? "I know this word" : "Help me with this word"));
   }
@@ -284,7 +355,7 @@ function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
 /** The one question at the first start. */
 const levelNodes = (): Node[] => [
   setting("level"),
-  el("div", "ct-note", "Pick the hardest group you know. Harder words then show their reading and meaning. You can change this later with the CookedTranslate icon at the top right of your browser."),
+  el("div", "ct-note", "Pick the hardest group you know. Harder words then show their reading and meaning. You can change this later with 火 at the top right of the video."),
 ];
 
 function frame(): void {
@@ -295,6 +366,7 @@ function frame(): void {
   // page-hook sets data-ct-off while captions are off or in another language, or an ad is playing.
   const lines = v && !player?.hasAttribute("data-ct-off") ? jp.get(v) : undefined;
   player?.classList.toggle("ct-on", !!lines); // hide YouTube's own captions while ours show
+  now = video && lines ? { video, lines } : undefined;
   if (!v || !player || !video || !lines) {
     if (ui) ui.box.hidden = true;
     return;
@@ -318,11 +390,12 @@ function frame(): void {
 
   const t = video.currentTime;
   const line = currentLine(lines, t);
-  const key = `${v}|${line?.start}|${version}|${!!line?.units}`;
+  const key = `${v}|${line?.start}|${version}|${!!line?.units}|${en.has(v)}`;
   if (key !== drawn) {
     const text = el("span", "", ...(line ? lineNodes(line) : []));
     ui.line.replaceChildren(...(line ? [text] : []));
     if (!drawn.startsWith(`${v}|${line?.start}|`)) text.animate({ opacity: [0, 1] }, 100); // another line, not the same one again with its meanings
+    ui.english.textContent = line ? englishFor(line, lines, en.get(v) ?? []) : "";
     drawn = key;
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);
@@ -341,11 +414,9 @@ function frame(): void {
       pause(video);
     }
     if (want !== shown) {
-      if (shown === "level" && answered && resume) video.play();
+      if (shown === "level" && answered) playOn();
       openPopup(want, ...(want === "level" ? levelNodes() : want ? ["Refresh the page to get the readings and meanings back."] : []));
     }
   }
-  const english = currentLine(en.get(v) ?? [], t)?.text ?? "";
-  if (ui.english.textContent !== english) ui.english.textContent = english;
 }
 requestAnimationFrame(frame);
