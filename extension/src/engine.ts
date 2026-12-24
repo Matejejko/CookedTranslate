@@ -225,7 +225,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
 // "tiger", and 李 isn't a plum. They get their reading, but no meaning. Longer ones first.
 const NAMES =
   "文むん在じぇ寅いん 李い在じぇ明みょん 尹ゆん錫そん悦にょる 朴ぱく槿く恵ね 金きむ正じょん恩うん 習しゅう近平きんぺい 羽生はぶ善治よしはる 羽生はにゅう結ゆ弦づる 大谷おおたに翔しょう平へい 髙たか橋はし海人かいと 高橋たかはし海人かいと " +
-  "髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
+  "髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 神宮寺じんぐうじ 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
 
 // Written the same, but another word: as it stands in the line, where (_ is the word itself), its dictionary form and its
 // reading here. The first that fits counts. "助詞" is for what's no word at all: それで in それでいい.
@@ -276,6 +276,9 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["よーく", /_/, "よく", ""],
   ["まして", /[てでりきしちみいけせれめえげべ]_/, "ます", "", "助動詞"], // 開いてまして
   ["春の", /_/, "春", "はるの", "名詞"],
+  ["平野", /(?<!\p{Script=Han}|広い)_(?!部|地|[がはに]\s?(広|ひろ))/u, "平野", "ひらの", "人名"], // else 関東平野, a plain
+  ["込み", /[しけきりえせめれげべぜちみ]_/, "込む", "こみ", "名詞"], // 流し込み; else 税金込み, "included"
+  ["等", /われ_/, "等", "ら", "助詞"],
 
   ["それで", /_(いい|よい|良|十分|大丈夫|OK|構わ|かまわ)/, "それで", "", "助詞"],
   ["ないし", /て_/, "ないし", "", "助詞"],
@@ -888,12 +891,24 @@ export const USUAL: Record<string, string> = {
   させて頂く: "to humbly do",
   菜の花: "canola flowers", 野沢菜: "leafy greens, pickle", "問|もん": "question",
   廃人: "human wreck",
+  藩: "feudal domain", 師走: "December", 順位: "ranking, order", 迫力: "power, intensity", 福袋: "lucky bag", 舐める: "to lick, disrespect",
+  なめる: "to lick, disrespect", 気軽に: "casually, freely", 構え: "stance, posture", しっとり: "moist, gentle", 後日: "later, another day", 趣旨: "aim, gist",
+  考察: "analysis, study", 雑魚: "small fish; weakling", 退社: "leaving a company", 種目: "event, category", まくる: "to do a lot; roll up",
+  宜しく: "please, kind regards", 落ち: "punch line; a fall", 本音: "true feelings", 唐辛子: "chili pepper", 参拝: "visiting a shrine", 端末: "device, terminal",
+  猫背: "hunched back, slouch", 現物: "the actual item", 発送: "shipping, sending", 唐揚げ: "fried chicken", おにぎり: "rice ball",
+  何とかなる: "to work out somehow", ちょこちょこ: "now and then", 出品: "listing for sale", 吸い込む: "to suck in, inhale", 堤防: "embankment, levee",
+  仕込み: "preparation, prep", "項|こう": "clause; math term", 騒動: "commotion, scandal", 気を使う: "to be considerate", 気を遣う: "to be considerate",
+  貫く: "to pierce, stick to", 段差: "step, height gap", 自作: "homemade, self-made", しつこい: "persistent, pushy", "事|ごと": "thing, matter",
+  発表会: "recital, showcase", 収まる: "to fit; to calm down", 芸人: "comedian, performer", 印象に残る: "to stick in the mind", 枯らす: "to let wither, kill",
+  "上がり|あがり": "rise; just after",
+  割と: "fairly, rather", 割に: "considering; rather", すんなり: "smoothly, easily", 打ち出す: "to present; to print", ただいま: "I'm home; just now", 脚光: "limelight",
+  代物: "thing, stuff", 坊: "boy; monk", 管理: "management, control", 調達: "procuring, raising", 完: "complete; the end",
 };
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
 // they're in kana: anywhere else, a match is mostly a coincidence (する+と isn't "and then", 来+た isn't "all right").
 const PHRASES = new Set(
-  ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
+  ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
     "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない ばからしい わがまま うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ うがい ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
     "どうぞよろしく いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
