@@ -1,7 +1,7 @@
 // Service worker: one Japanese tokenizer (kuromoji + IPADIC) and one dictionary (JMdict) for all tabs,
 // so each YouTube tab doesn't load its own 18 MB.
 import { TokenizerBuilder, type LoaderConfig } from "@patdx/kuromoji";
-import { canLookUp, findEntries, shardsFor, toWords, type Entry, type Word } from "./engine";
+import { canLookUp, findEntries, shardsFor, tokensOf, toWords, type Entry, type Word } from "./engine";
 
 type Tokenizer = Awaited<ReturnType<TokenizerBuilder["build"]>>;
 
@@ -21,7 +21,7 @@ let tokenizer: Promise<Tokenizer> | undefined;
 async function tokenize(lines: string[]): Promise<Word[][]> {
   try {
     const t = await (tokenizer ??= new TokenizerBuilder({ loader }).build());
-    return lines.map((l) => toWords(t.tokenize(l)));
+    return lines.map((l) => toWords(tokensOf(l, (text) => t.tokenize(text))));
   } catch (e) {
     tokenizer = undefined; // let the next video retry
     throw e;

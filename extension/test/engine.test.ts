@@ -13,6 +13,7 @@ import {
   shortMeaning,
   toggleMark,
   toHiragana,
+  tokensOf,
   toWord,
   toWords,
   units,
@@ -94,6 +95,33 @@ describe("japaneseTrack", () => {
     expect(japaneseTrack(video([], {}, "ライブ"))).toBeUndefined();
     expect(japaneseTrack({})).toBeUndefined();
     expect(japaneseTrack(undefined)).toBeUndefined();
+  });
+});
+
+describe("tokensOf", () => {
+  // a tokenizer that knows a few words, the longest first, and takes every other letter for a word of its own
+  const words = ["判明", "思っ", "今日", "本", "一方", "でも"];
+  const tokenize = (text: string) => {
+    const tokens = [];
+    while (text) {
+      const s = words.find((w) => text.startsWith(w)) ?? text[0]!;
+      tokens.push({ surface_form: s, basic_form: s, pos: "名詞", pos_detail_1: "一般", pos_detail_2: "*" });
+      text = text.slice(s.length);
+    }
+    return tokens;
+  };
+  const cut = (line: string) => tokensOf(line, tokenize).map((t) => t.surface_form).join("|");
+
+  it("closes a line break inside a word", () => {
+    expect(cut("判 明")).toBe("判明");
+    expect(cut("思 って")).toBe("思っ|て");
+    expect(cut("本が判 明、思 っ")).toBe("本|が|判明|、|思っ");
+  });
+  it("leaves the others: between two words, inside a word in kana, next to other letters", () => {
+    expect(cut("今日 本を")).toBe("今日| |本|を");
+    expect(cut("で も")).toBe("で| |も");
+    expect(cut("判A 明")).toBe("判|A| |明");
+    expect(cut("判明")).toBe("判明");
   });
 });
 
@@ -189,6 +217,16 @@ describe("toWords", () => {
     expect(at("会うのを", "止め トメ 止める", "て")).toBe("止める やめ");
     expect(at("車を", "止め トメ 止める", "て！")).toBe("止める とめ");
   });
+  it("reads the names that the tokenizer cuts up, and takes nothing in them for a word", () => {
+    const shown = (...tokens: string[]) => line(...tokens).map((w) => `${w.s} ${w.r} ${w.p}`);
+    expect(shown("文 ブン", "在 ザイ", "寅 トラ")).toEqual(["文 むん 人名", "在 じぇ 人名", "寅 いん 人名"]);
+    expect(shown("文 ブン", "を ヲ")[0]).toBe("文 ぶん 名詞");
+    expect(shown("羽生 ハブ", "善治 ヨシハル")[0]).toBe("羽生 はぶ 人名");
+    expect(shown("羽生 ハブ", "選手 センシュ")[0]).toBe("羽生 はにゅう 人名");
+    const ken = "健 ケン 固有名詞 人名";
+    expect(shown("中島 ナカジマ 固有名詞 人名", ken, "人 ジン 接尾").at(-1)).toBe("人  人名");
+    expect(shown("中国 チュウゴク 固有名詞 地域", "人 ジン 接尾").at(-1)).toBe("人 じん 名詞");
+  });
   it("takes 森 for a name only next to さん or another name", () => {
     const names = (...tokens: string[]) => line(...tokens).filter((w) => w.p === "人名").map((w) => w.s);
     const mori = "森 モリ 固有名詞 人名";
@@ -205,6 +243,7 @@ describe("canLookUp", () => {
     const yes = [word("行っ", "いっ", "行く", "動詞"), word("ちょっと", "", "ちょっと", "副詞"), word("し", "", "する", "動詞")];
     yes.push(word("に対して", "にたいして", "に対して", "助詞"), word("お", "", "お", "接頭詞")); // お+土産
     const no = [word("は", "", "は", "助詞"), word("ない", "", "ない", "助動詞"), word("。", "", "。", "記号"), word("ん", ""), word("YouTube", "")];
+    no.push(word("おおお", "", "おおう", "動詞")); // a shout, not 覆う
     expect(yes.filter((w) => !canLookUp(w))).toEqual([]);
     expect(no.filter(canLookUp)).toEqual([]);
   });
@@ -228,6 +267,7 @@ describe("findEntries", () => {
     "してい\t指定\tsC~ni03#s2qe\t¦designation¦specification",
     "する\t為る\tsCU~i#osvm\tuk¦to do¦to carry out",
     "やば\t矢場\t#11plw\t¦archery range",
+    "いまだに\t未だに\t#wqck\t¦still¦even now",
     "ヤバい\t\taC~s#lpig\tcol¦dangerous¦risky",
     "だれ\t誰\tC~ni13#ud8e\t¦who",
     "だれ\t垂れ|垂\tCU~ms38#tdrg\tuk¦sauce (esp. soy or mirin-based dipping sauce)",
@@ -274,6 +314,8 @@ describe("findEntries", () => {
     expect(look(shi, te, word("い", "", "いる", "動詞"))).toEqual(["【する】to do; to carry out"]); // not 指定
     expect(look(word("来", "き", "来る", "動詞"), word("た", "", "た", "助動詞"))[0]).toMatch(/^来る/); // not "all right"
     expect(look(word("ヤバ", ""), word("かっ", "", "かう", "動詞"))).toEqual([]); // not 矢場
+    expect(look(word("やば", ""))).toEqual([]); // spelled the same, but too short to be sure of a rare word
+    expect(look(word("いまだに", ""))).toEqual(["未だに【いまだに】still; even now"]);
   });
   it("joins only what belongs together", () => {
     const first = (row: string, words: Word[], i = 0) => findEntries([row], words, i)[0]?.w;

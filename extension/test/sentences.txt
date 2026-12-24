@@ -1,5 +1,5 @@
 # What must stand above and below a word in its sentence: `sentence word(reading)=meaning`. The reading or the meaning may be
-# left out. A word reported as wrong goes in here first, with its sentence. Then it's fixed in src/engine.ts.
+# left out. _ is a line break. A word reported as wrong goes in here first, with its sentence. Then it's fixed in src/engine.ts.
 何ですか 何(なん)=what
 何を食べる 何(なに)=what
 こんな風に切ります 風(ふう)=way, manner
@@ -265,7 +265,7 @@
 むしろ好き むしろ=rather
 まったく違う まったく=completely
 ほとんど食べた ほとんど=almost
-あんまり食べない あんまり=not very
+あんまり食べない あんまり=not very, not much
 めんどくさい めんどくさい=bothersome
 くだらない くだらない=stupid, trivial
 もったいない もったいない=a waste
@@ -508,3 +508,51 @@
 向かいの店 向かい(むかい)=across, opposite
 償いをする 償い(つぐない)=making amends
 例えが悪い 例え(たとえ)=metaphor, example
+良く見る 良く(よく)=well, often
+じゃあまたね あまた()=
+変われるよ 変(か)=to change
+お家に帰る お家(おうち)=your home
+ご覧いただきありがとう いただき=to receive
+並べて焼く 並べて(ならべて)=to line up
+おっさんだ おっさん=old man, guy
+物心ついた頃 物心(ものごころ)
+彼の娘だ 娘(むすめ)=daughter
+来るべきだ 来る(くる)=to come
+朝起きてすぐ 朝(あさ)=morning
+金星と火星 金星(きんせい)=Venus
+覚えておける おける()=
+架空の話 架空(かくう)=fictional, imaginary
+入室する 入室(にゅうしつ)=entering a room
+彼は親方だ 親方(おやかた)=master
+病気が判_明する 判明(はんめい)=becoming clear
+と思_ってます 思っ(おもっ)=to think
+今日_本を読む 本(ほん)=book
+山に行ってきました 行ってき(いってき)=to go, I'm off
+行ってきます 行ってきます(いってきます)=I'm off
+この上に置く 上(うえ)=above
+カレーの辛さを選ぶ 辛(から)=spicy
+生きる辛さがある 辛さ(つらさ)=pain
+問3の答え 問(もん)=question
+フード付のパーカー 付(つき)=included, with
+じゃーね じゃー()=
+よーく混ぜて よーく=often, well
+おおおおっ！ おおお()=
+太めになってましてしっかりと まして()=
+春の陣が始まる 春の(はるの)=spring
+大分行きの電車 大分(おおいた)
+この日_北朝鮮は 日(ひ)=day, sun
+っていう時に困る 時に(ときに)=time
+ちなみなんですけど ちなみ()=by the way
+一分待って 一(いち)
+三位になった 三位(さんい)=third place
+慰安婦の問題 慰安婦(いあんふ)=comfort woman
+おつまみを作る おつまみ()=snack
+もうこの形だ もうこ()=
+文在寅大統領 文(むん)=
+李さんが来た 李(り)=
+髙橋さんと話す 橋(はし)=
+羽生選手が勝つ 羽生(はにゅう)=
+羽生善治九段 羽生(はぶ)=
+錬金石を集める 金石(きんせき)=
+中島健人さん 人()=
+重宝する 重宝(ちょうほう)=convenient
