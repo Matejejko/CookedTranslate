@@ -93,7 +93,7 @@ window.addEventListener("message", (e: MessageEvent) => {
 async function addWords(v: string, lines: JpLine[]): Promise<void> {
   if (!jp.has(v)) jp.set(v, lines); // plain text for now; a later copy waits for its words, so the furigana don't flicker
   const words: Word[][] = await ask({ type: "tokenize", lines: lines.map((l) => l.text) });
-  lines.forEach((l, i) => (l.words = words[i]));
+  lines.forEach((l, i) => Object.assign(l, { words: words[i], text: words[i]!.map((w) => w.s).join("") })); // a gap may be gone
   jp.set(v, lines);
   version++;
 }

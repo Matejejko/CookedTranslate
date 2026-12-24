@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { TokenizerBuilder } from "@patdx/kuromoji";
-import { canLookUp, findEntries, shardsFor, shortMeaning, toHiragana, toWords, units, USUAL } from "../src/engine.ts";
+import { canLookUp, findEntries, shardsFor, shortMeaning, toHiragana, tokensOf, toWords, units, USUAL } from "../src/engine.ts";
 
 const dict = new URL("../dist/dict/", import.meta.url);
 const gunzip = (file) => gunzipSync(readFileSync(new URL(file, dict)));
@@ -11,7 +11,7 @@ const loader = { loadArrayBuffer: async (name) => new Uint8Array(gunzip(name)).b
 const tokenizer = await new TokenizerBuilder({ loader }).build();
 const files = Array.from({ length: 256 }, (_, n) => gunzip(`words/${n}.gz`).toString().split("\n"));
 const click = (words, i) => findEntries(shardsFor(words[i]).flatMap((n) => files[n]), words, i);
-const read = (text) => toWords(tokenizer.tokenize(text));
+const read = (text) => toWords(tokensOf(text, (t) => tokenizer.tokenize(t)));
 const drawn = (text, words = read(text)) =>
   units(words, words.map((w, i) => (canLookUp(w) ? click(words, i) : []))).map((u) => [u.s, `(${u.r})`, `=${shortMeaning(u)}`]);
 
@@ -65,7 +65,7 @@ const wrong = Object.entries(common).flatMap(([p, list]) => list.split(", ").fla
 // 3. What stands above and below the words of whole sentences.
 const seen = new Set();
 for (const line of readFileSync(new URL("sentences.txt", import.meta.url), "utf8").split("\n").filter((x) => x && !x.startsWith("#"))) {
-  const [text, want] = line.split(/ (.*)/), got = drawn(text);
+  const [text, want] = line.split(/ (.*)/), got = drawn(text.replace("_", " "));
   if (!got.some(([s, r, m]) => [s + r + m, s + r, s + m].includes(want))) wrong.push(`${text} shows ${got.map((u) => u.join("")).join(" ")}, not ${want}`);
   for (const [, , m] of got) seen.add(m);
 }

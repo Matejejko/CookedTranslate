@@ -13,9 +13,13 @@ const load = async (name) => {
 
 const entry = (flags) => flags.split("#")[1];
 const [perReading, hidden, entries] = await Promise.all([/^r\d+\.data\.js$/, /^xr\d+\.data\.js$/, /^x?e\d+\.data\.js$/].map(load));
-// The x files are what the package hides as sensitive. Its common words belong in subtitles (婦人, 奴ら, 不倫), the slang stays out.
+// The x files are what the package hides as sensitive: single senses, without which 親方 is a "foster parent" and 架空 "aerial", so
+// their full rows replace the others; and whole words. The common ones (婦人, 奴ら) belong in subtitles, and those with two kanji
+// (慰安婦, 野沢菜): without them the tokenizer's pieces get a meaning. The rest is slang, or easily another word's 出し or 掛け.
+const row = ([reading, , flags]) => `${entry(flags)}|${reading}`;
+const full = new Map(hidden.map((cells) => [row(cells), cells]));
 const known = new Set(perReading.map(([, , flags]) => entry(flags)));
-const all = [...perReading, ...hidden.filter(([, , flags]) => /^[a-z]*C/.test(flags) && !known.has(entry(flags)))];
+const all = [...perReading.map((cells) => full.get(row(cells)) ?? cells), ...hidden.filter(([, forms, flags]) => !known.has(entry(flags)) && (/^[a-z]*C/.test(flags) || /\p{Script=Han}[^|]*\p{Script=Han}/u.test(forms)) && !/(^|\|)(外出し|中出し|目掛け|牛太郎|勝山)(\||$)/.test(forms))];
 // The r files (one row per reading) sort an entry's readings by kana and leave out spellings that are irregular or "for searching
 // only". The e files (whole entries) have the main reading first (二人 = ふたり, ににん) and those spellings too (失くす, 完ぺき).
 const whole = new Map(entries.map(([id, forms, readings]) => [id, { forms, readings: readings.split("|").map((x) => x.split("~")[0]) }]));
