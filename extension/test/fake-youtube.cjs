@@ -84,10 +84,11 @@ function fakePlayer() {
   window.pick = (vssId) => show(list().find((t) => t.vss_id === vssId)); // the viewer uses YouTube's own menu
   window.open_ = (v, address = `/watch?v=${v}`, plays = true) => {
     history.pushState({}, "", address); // it changes before the player does
-    ready = false;
     picks.length = 0;
-    show({});
-    setTimeout(() => (id = v), 300);
+    setTimeout(() => { // the extension looks twice a second, so also before this
+      show({});
+      [id, ready, video.currentTime] = [v, false, 0];
+    }, 700);
     setTimeout(() => (ready = true), 1000);
     if (plays) video.play();
   };

@@ -417,6 +417,24 @@ async function moreVideos(context) {
   await p.evaluate(() => pick(".en"));
   await hidden("picking English in YouTube's menu removes it too, and it stays away");
 
+  // An ad in the middle of the video
+  await p.evaluate(() => pick(".ja"));
+  await until("(subtitles on)", () => document.querySelector("#ct-box:not([hidden])"));
+  const flashes = await p.evaluate(async () => {
+    const player = document.getElementById("movie_player"), box = document.getElementById("ct-box");
+    let seen = 0;
+    for (let i = 0; i < 4; i++) {
+      player.classList.add("ad-showing");
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      if (!box.hidden) seen++;
+      player.classList.remove("ad-showing");
+      await new Promise((done) => setTimeout(done, 700));
+    }
+    return seen;
+  });
+  check(!flashes, "an ad hides the subtitles at once", flashes);
+  await until("…until it's over", () => document.querySelector("#ct-box:not([hidden])"));
+
   // Other videos
   await p.evaluate(() => open_("second", "/live/second?si=x"));
   await until("the next one, a recorded live stream, starts by itself, with the subtitles its creator made", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden]) .ct-word"));
@@ -433,6 +451,26 @@ async function moreVideos(context) {
   await p.evaluate(() => pick(".ja"));
   await until("…and back, although YouTube doesn't load those again", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
   await soon("…with their own English", () => p.locator("#ct-box .ct-en").textContent(), "Yesterday I went");
+  await p.evaluate(() => {
+    const player = document.getElementById("movie_player");
+    window.kept = player.getPlayerResponse;
+    player.getPlayerResponse = () => ({ videoDetails: { videoId: "another" } });
+  });
+  await soon("while the player has another video, there are no subtitles…", () => line.isHidden(), true);
+  await until("…but not for ever, or a change at YouTube could switch them off", () => document.querySelector("#ct-box:not([hidden])"));
+  const seen = await p.evaluate(async () => {
+    document.getElementById("movie_player").getPlayerResponse = window.kept;
+    document.querySelector("video").currentTime = 41; // 夜中 in both videos
+    open_("first");
+    const seen = new Set(), box = document.getElementById("ct-box");
+    for (let frame = 0; frame < 90; frame++) {
+      await new Promise(requestAnimationFrame);
+      if (frame > 1 && !box.hidden) seen.add(box.querySelector(".ct-jp").textContent);
+    }
+    return [...seen];
+  });
+  check(!seen.some((x) => x.includes("夜")), "back at a video, no line shows for the time where the other one was", seen);
+  await until("…and its subtitles start again", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden])"));
   await p.evaluate(() => open_("foreign"));
   await p.waitForTimeout(4000);
   check((await p.evaluate(() => picks.length)) === 0 && (await line.isHidden()), "an English video is left alone");

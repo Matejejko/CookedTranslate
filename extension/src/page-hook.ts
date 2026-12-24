@@ -71,6 +71,7 @@ const isAuto = (track: { kind?: string }): boolean => track.kind === "asr";
 let watching = ""; // id of the video these tries are for
 let tries = 0; // Infinity once its captions started or we gave up: from then on the viewer decides
 let pickedAt = 0; // the try at which we last picked the track
+let waited = 0; // how often the player still had the video before
 
 setInterval(() => {
   const player = document.getElementById("movie_player") as Player | null;
@@ -78,8 +79,11 @@ setInterval(() => {
   if (!player || !v) return;
   if (v !== watching) {
     watching = v;
-    tries = pickedAt = 0;
+    tries = pickedAt = waited = 0;
   }
+  player.setAttribute("data-ct-video", v); // the overlay waits for this
+  const response = player.getPlayerResponse?.();
+  const late = (response?.videoDetails?.videoId ?? v) !== v; // the address changes before the player does
 
   // Tell the overlay (content.ts) to hide, but only on clear evidence: if YouTube
   // renames any of this, the overlay stays visible instead of never showing up.
@@ -88,7 +92,7 @@ setInterval(() => {
   const cc = button?.getAttribute("aria-pressed");
   const track = player.getOption?.("captions", "track") ?? {}; // {} while captions are off
   const other = !!track.languageCode && (!track.languageCode.startsWith("ja") || !!track.translationLanguage?.languageCode);
-  const off = ad || cc === "false" || other;
+  const off = (late && ++waited < 10) || ad || cc === "false" || other;
   player.toggleAttribute("data-ct-off", off);
   player.toggleAttribute("data-ct-auto", isAuto(track));
 
@@ -98,8 +102,7 @@ setInterval(() => {
     tries = Infinity;
     return;
   }
-  const response = player.getPlayerResponse?.();
-  if (response && response.videoDetails?.videoId !== v) return; // still the previous video's
+  if (late) return;
   const want = japaneseTrack(response);
   const list: any[] = player.getOption?.("captions", "tracklist", { includeAsr: true }) ?? []; // empty until the player is ready
   if (++tries > 20) {
