@@ -11,6 +11,7 @@ const japanese = json3([
   [26, 32, "朝は洗濯、昼は料理、夜は試合。"],
   [33, 40, "それからぐっすり寝た。"],
   [40, 45, "夜中"],
+  [46, 50, "原因が判\n明する"],
 ]);
 const english = json3([
   [3, 6, "Yesterday I went"],
@@ -156,7 +157,9 @@ async function oneVideo(context, shots) {
   check((await word("昨").textContent()) === "昨日きのう", "昨日, an easy word with a harder kanji, has only its reading", await word("昨").textContent());
   check((await word("一人").locator("*").count()) === 0, "一人, with easy kanji, has none");
   await seek(34, "ぐっすり");
-  check((await word("ぐっすり").textContent()) === "ぐっすりsoundly", "ぐっすり, a harder word without kanji, has its meaning", await word("ぐっすり").textContent());
+  check((await word("ぐっすり").textContent()) === "ぐっすりsound asleep", "ぐっすり, a harder word without kanji, has its meaning", await word("ぐっすり").textContent());
+  await seek(47, "判明");
+  check((await line.textContent()).endsWith("が判明はんめいbecoming clearする"), "判明 is one word again where a line break had cut it in two", await line.textContent());
   await seek(21, "洗濯物");
   const laundry = word("洗濯物");
   check((await laundry.textContent()) === "洗濯物せんたくものlaundry", "洗濯物 is one word", await laundry.textContent());
@@ -167,16 +170,17 @@ async function oneVideo(context, shots) {
   const text = async () => Object.values(await p.locator("#ct-box .ct-jp > span").boundingBox()), same = (a, b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
   await seek(1, "試");
   const places = [];
-  for (const [level, help] of [[6, 4], [1, 0], [6, 4]]) {
+  for (const [level, help] of [[5, 1], [1, 0], [6, 4]]) {
     await save({ level });
     await soon(`level ${level} shows ${help} meanings`, meanings, help);
     places.push([...(await text()), (await line.boundingBox()).height]);
   }
   check(same(places[0], places[1]), "readings and meanings make the line neither taller nor wider", places);
+  check(places[2][4] === places[1][4], "…nor taller where two meanings would touch and their words move apart", places);
   for (const [t, start] of [[4, "Yesterday I went"], [7, "Yesterday I went to see"]]) {
     await seek(t, "試");
     await until(`English of ${start.length} letters or more comes`, (s) => document.querySelector("#ct-box .ct-en").textContent.startsWith(s), start);
-    check(same(await text(), places[0]), "…and the Japanese line doesn't move", [places[0], await text()]);
+    check(same(await text(), places[2]), "…and the Japanese line doesn't move", [places[2], await text()]);
     const [jp, en] = [await line.boundingBox(), await p.locator("#ct-box .ct-en").boundingBox()];
     check(same([en.x, en.y, en.width], [jp.x, jp.y + jp.height, jp.width]), "…and makes one block with it", [jp, en]);
   }
