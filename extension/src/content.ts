@@ -155,6 +155,7 @@ function makeOverlay() {
   const box = el("div", "ct-look", wrap, popup, menu);
   box.id = "ct-box";
   draggable(wrap, box);
+  new ResizeObserver(() => spread(line)).observe(box); // the text grows with the player
   // Keep clicks and keys inside the overlay away from YouTube's player (play/pause, fullscreen, shortcuts, double speed while the button is held).
   for (const type of ["click", "dblclick", "pointerdown", "mousedown", "keydown"]) box.addEventListener(type, (e) => e.stopPropagation());
   // Clicking a button leaves the focus on the player, so Space still pauses. Dragging the line selects no text.
@@ -162,6 +163,23 @@ function makeOverlay() {
     if ((e.target as Element).closest("button, summary, .ct-wrap")) e.preventDefault();
   });
   return { box, line, popup, english, menu };
+}
+
+/** A meaning may hang over the words next to its own. Where two would touch, or one would leave the box, their words move apart. */
+function spread(line: HTMLElement): void {
+  const means = [...line.querySelectorAll<HTMLElement>(".ct-mean")], words = means.map((m) => m.parentElement!);
+  for (const w of words) w.style.margin = "";
+  const at = (e: Element) => e.getBoundingClientRect(), side = parseFloat(getComputedStyle(line).paddingLeft);
+  // Measured from the text in the word's row, not from the box: that one also grows with the English line.
+  const row = (w: Element) => [...line.firstElementChild!.getClientRects()].find((r) => r.top >= at(w).top && r.bottom <= at(w).bottom) ?? at(line);
+  const beside = (i: number) => !!words[i - 1] && !!words[i] && Math.abs(at(words[i - 1]!).top - at(words[i]!).top) < 9; // in the same row
+  means.forEach((m, i) => {
+    const from = beside(i) ? at(means[i - 1]!).right : row(words[i]!).left - side;
+    words[i]!.style.marginLeft = `${Math.max(0, from - at(m).left)}px`;
+  });
+  means.forEach((m, i) => {
+    if (!beside(i + 1)) words[i]!.style.marginRight = `${Math.max(0, at(m).right - row(words[i]!).right - side)}px`;
+  });
 }
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
@@ -266,7 +284,7 @@ function wordNodes(u: Unit, video: HTMLVideoElement): Node[] {
 /** The one question at the first start. */
 const levelNodes = (): Node[] => [
   setting("level"),
-  el("div", "ct-note", "Pick the hardest group you know. Words with harder kanji then show their reading and meaning. You can change this later with the CookedTranslate icon at the top right of your browser."),
+  el("div", "ct-note", "Pick the hardest group you know. Harder words then show their reading and meaning. You can change this later with the CookedTranslate icon at the top right of your browser."),
 ];
 
 function frame(): void {
@@ -302,12 +320,15 @@ function frame(): void {
   const line = currentLine(lines, t);
   const key = `${v}|${line?.start}|${version}|${!!line?.units}`;
   if (key !== drawn) {
+    const text = el("span", "", ...(line ? lineNodes(line) : []));
+    ui.line.replaceChildren(...(line ? [text] : []));
+    if (!drawn.startsWith(`${v}|${line?.start}|`)) text.animate({ opacity: [0, 1] }, 100); // another line, not the same one again with its meanings
     drawn = key;
-    ui.line.replaceChildren(...(line ? lineNodes(line) : []));
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);
     ui.box.style.setProperty("--z", String(prefs.scale));
     place(ui.box);
+    spread(ui.line);
     show({ ...prefs, ...(answered && { level: me.level }) });
     look(line);
     look(lines.find((l) => l.start > (line?.start ?? t)));
