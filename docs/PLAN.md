@@ -124,7 +124,7 @@ Paddle (merchant of record): checkout, VAT/sales tax, invoices, payouts
    - Overlay, reading and meaning by level, level question, dictionary on click, known words, settings behind the toolbar icon and in fullscreen, a line that can be dragged, YouTube SPA navigation: built (version 0.1.2, works on real YouTube). Help by the word's level, fewer wrong readings and meanings, a calmer line: built (version 0.2.0, runs on real YouTube). One sentence at a time, a video that waits, replay, 火 in both views: built (version 0.3.0).
    - In the Chrome Web Store as "Unlisted" ([STORE.md](STORE.md)), free and with no paywall yet, for **10 learners with the link**.
    - It goes public when at least 5 of the 10 used it on 3 or more days of their first week without a reminder, and the most common confusion is fixed.
-   - Study mode: replay and the waiting video came early, in 0.3.0, because the founder asked for them, not the testers. An automatic pause after every sentence only if the testers ask for it. Language Reactor has all of it for free, so none of it is a reason to pay.
+   - Study mode: replay and the waiting video came early, in 0.3.0, because the founder asked for them, not the testers. An automatic pause after every sentence only if the testers ask for it. Language Reactor has replay (same keys) and that pause for free, and the Firefox add-on [AutoPause Dictionary](https://addons.mozilla.org/en-GB/firefox/addon/autopause-dictionary) waits when you point (from its description, not tried out). So none of it is a reason to pay.
    - You: 30 min/week on real YouTube using the test checklist.
 3. **Weeks 4–6: Worker and AI.**
    - `/v1/me` ping. Until then the store's own numbers count the weekly users.
