@@ -154,6 +154,7 @@ describe("toWords", () => {
     expect(counts("2 * 数", "つ ツ", "目 メ")).toBe(true);
     expect(counts("3 * 数", "着目 チャクモク")).toBe(true);
     expect(counts("右 ミギ", "目 メ")).toBe(false);
+    expect(line("第 ダイ", "3 * 数")[0]!.num).toBe(true); // 第3回: nothing to explain either
   });
   it("lets the words around it decide", () => {
     expect(readings("何 ナニ", "です デス")).toEqual(["なん"]);
