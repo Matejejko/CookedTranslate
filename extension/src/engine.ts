@@ -130,6 +130,7 @@ const WHO =
 // Words that are read differently next to certain others: dictionary form, where (_ is the word itself), what to replace, by what.
 // PURE, here and below, keeps a table out of the scripts that don't use it.
 const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][] = /* @__PURE__ */ (() => [
+  ["称える", /_/, "とな", "たた"], // praise. となえる is 唱える.
   ["何", /_[だでとなのて]/, "なに", "なん"], // 何ですか, but 何を is なに
   ["風", /(な|いう)_/, "かぜ", "ふう"], // こんな風に
   ["後", /(^|[ぁ-ん、。\s…])_/, /.+/, "あと"], // 食べた後, but 一年後 is ご
@@ -280,6 +281,7 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["等", /われ_/, "等", "ら", "助詞"],
 
   ["それで", /_(いい|よい|良|十分|大丈夫|OK|構わ|かまわ)/, "それで", "", "助詞"],
+  ["ところが", /(いう|[のなるいどん]\s?|た)_/, "ところが", "", "助詞"], // 面倒なところが: the tiresome part, not "however"
   ["ないし", /て_/, "ないし", "", "助詞"],
   ["くるん", /て_/, "くるん", "", "助詞"],
   ...["んじゃ", "はいで", "ばいいん", "いいよっ", "くださ", "くらい", "あさん"].map((s): [string, RegExp, string, string, string] => [s, /_/, s, "", "助詞"]), // はいでは, やればいいんです
@@ -321,6 +323,8 @@ export const toWords = (tokens: Token[]): Word[] =>
     // No eye in 3人目, 2つ目 and 3着目.
     if (w.s === "目" ? t.pos_detail_1 === "接尾" || before?.surface_form === "つ" : before?.pos_detail_1 === "数" && /^.目$/.test(w.s)) w.num = true;
     if (w.s === "第" && tokens[i + 1]?.pos_detail_1 === "数") w.num = true;
+    // 明治通り is a street, 予定通り is "as planned".
+    if (w.s === "通り" && before && (before.pos_detail_1 === "固有名詞" || /([橋目堀堤浜駅番]|中央|海岸|公園|さくら)$/.test(before.surface_form))) w.l = "大通り";
     if (STEM[w.s] && /^(すぎ|過ぎ|そう)/.test(tokens[i + 1]?.surface_form ?? "")) Object.assign(w, { r: STEM[w.s], l: w.s + "い", aux: false });
     // うわっ！ and さらっと are no forms of 植わる and 攫う: a verb's っ stands before て, た and the like (もらっとく, すっ飛ばす).
     if (w.p === "動詞" && /^[ぁ-ん]+っ$/.test(w.s) && !/^([たてちつ]|と.|\p{Script=Han})/u.test(tokens.slice(i + 1).find((x) => x.surface_form.trim())?.surface_form ?? "")) w.p = "助詞";
@@ -359,14 +363,14 @@ export const wordShard = (key: string): number => toHiragana(key).codePointAt(0)
 const INSTEAD: Record<string, string> = {
   だれ: "誰", たたえる: "称える", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 意外と: "意外",
   熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", なんか: "何か", ママ: "お母さん", 出ろ: "出る", なれる: "なる",
-  すごく: "すごく", 凄く: "凄く", 推し: "推し", 突き当たり: "突き当たり", 効きめ: "効き目", 済み: "済み", 集っ: "集う", 均: "百均", 染む: "染みる", 熱そ: "熱い",
+  すごく: "すごく", 凄く: "凄く", 推し: "推し", 突き当たり: "突き当たり", 効きめ: "効き目", 集っ: "集う", 均: "百均", 染む: "染みる", 熱そ: "熱い",
   本当は: "本当", 何らかの: "何らか",
 };
 
 // Common words whose usual meaning isn't the dictionary's first one (肉: "flesh"), or has only a long text there. This is
 // shown first instead. At most 20 letters. 額|がく means 額 only where it's read がく. Add to it when users report a word.
 export const USUAL: Record<string, string> = {
-  凄い: "amazing", すごい: "amazing", 酷い: "terrible", ひどい: "terrible", 美味しい: "delicious", 美味い: "delicious", 旨い: "delicious",
+  凄い: "amazing, really", すごい: "amazing, really", 酷い: "terrible", ひどい: "terrible", 美味しい: "delicious", 美味い: "delicious", 旨い: "delicious",
   為: "for, because of", ため: "for, because of", 間: "between, during", 後: "after, later", 先: "ahead, first", 周り: "around", 他: "other",
   別: "another, separate", 問題: "problem", 心: "heart, mind", 言葉: "word, language", 相手: "the other person", 敵: "enemy", 連中: "those guys",
   大丈夫: "all right", 無理: "impossible", 早い: "early, quick", 大変: "difficult, very", 楽: "easy, comfortable", 平気: "fine, not bothered",
@@ -387,7 +391,7 @@ export const USUAL: Record<string, string> = {
   焼く: "to burn, bake, grill", 渡す: "to give, hand over", 差し上げる: "to give", 任せる: "to leave to someone", 合う: "to fit, match",
   出る: "to come out, leave", 空く: "to be empty, free", 休む: "to rest, be absent", 迷う: "to hesitate, be lost", 倒す: "to defeat",
   超える: "to exceed", 曲がる: "to bend, turn", 込める: "to put into, load", 過ごす: "to spend time", 浴びる: "to bathe in",
-  頑張る: "to do one's best", 盛り上がる: "to get excited", 視聴: "watching, viewing", よろしくお願いします: "please, thank you",
+  頑張る: "to do one's best", 盛り上がる: "to get excited", 視聴: "watching, viewing", よろしくお願いします: "please, thank you", よろしくお願いいたします: "please, thank you", 宜しくお願いします: "please, thank you", 宜しくお願い致します: "please, thank you",
   皆さん: "everyone", 誰も: "nobody, everyone", この方: "this person / way", 彼女: "she, girlfriend", 付き合う: "to date, accompany",
   力: "power, strength", 欲しい: "to want", 違う: "to differ, be wrong", 許す: "to forgive, allow", 戦う: "to fight",
   切れる: "to run out, break", 組む: "to team up, assemble", 優れる: "to be excellent", 訴える: "to appeal, to sue", 荒れる: "to get rough",
@@ -460,7 +464,7 @@ export const USUAL: Record<string, string> = {
   外れる: "to come off, to miss", しつける: "to train, discipline", ついてる: "attached, lucky", 塗り替える: "to repaint, to break",
   振り回す: "to swing, manipulate", 折り返す: "to turn back, reply", 垂らす: "to hang, to drip", 減らす: "to reduce", 切符を切る: "to issue a ticket",
   恐れ入ります: "excuse me, thank you", 不安定: "unstable", 無茶: "reckless, absurd", 適当: "suitable, sloppy", 惜しい: "so close, a pity",
-  済み: "already done", 審判: "referee, judge", 鼻水: "runny nose", 大物: "big one, big shot", 科目: "school subject", 法: "law, method",
+  "済み|ずみ": "already done", 審判: "referee, judge", 鼻水: "runny nose", 大物: "big one, big shot", 科目: "school subject", 法: "law, method",
   公式: "official, formula", 修学旅行: "school trip", 未来: "future", 幼い頃: "early childhood", 会計: "the bill, accounting", 素材: "material, ingredient",
   克服: "overcoming", 家電量販店: "electronics store", 内見: "apartment viewing", 物件: "property", 敷金: "security deposit", 礼金: "key money",
   傷: "wound, scratch", 都内: "inside Tokyo", 海外: "overseas, abroad", 三日坊主: "gives up quickly", 階建て: "-story building",
@@ -908,7 +912,8 @@ export const USUAL: Record<string, string> = {
   うまく: "well, skillfully", 上手く: "well, skillfully", なるべく: "as much as possible", 在り方: "the way it should be", あり方: "the way it should be",
   半月: "half month/half-moon",
   汚す: "to soil; to disgrace", 甲: "shell; back of hand", 兄妹: "brother and sister", こちらこそ: "likewise, same here", おやつ: "snack",
-  何といっても: "above all, no doubt",
+  何といっても: "above all, no doubt", 済む: "to finish; to get by", 連: "group", ぐりぐり: "rubbing, grinding", もりもり: "heartily, lots",
+  長期に渡る: "to last a long time", 世界が広がる: "one's world widens",
 };
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
@@ -917,7 +922,7 @@ const PHRASES = /* @__PURE__ */ new Set(
   /* @__PURE__ */ ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
     "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
-    "どうぞよろしく いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
+    "いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
 );
 
 // Runs of words that have an entry, but hardly ever mean it: 変わっている is "has changed", not "to be unusual".
@@ -1031,7 +1036,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   if (!own.length && plainly(l) !== l) own.push(...find(plainly(l), r.slice(1)));
   // kuromoji calls 推し a form of 推す, but it's also a noun with its own entry, and only a noun can stand before が and 通り.
   // 薄めに is one too, but not 薄めて.
-  const noun = s !== l && s.length > 1 ? find(s, r).filter((e) => toHiragana(e.r) === r) : [];
+  const noun = s !== l && p !== "名詞" && s.length > 1 ? find(s, r).filter((e) => toHiragana(e.r) === r) : [];
   const all = /.[がをのはも]$|め(に|で|だ|です)$|.通り$/.test(s.at(-1) + (words[i + 1]?.s ?? "")) ? [...run, ...noun, ...own] : [...run, ...own, ...noun];
   const shown = all.filter((e, n) => all.findIndex((x) => x.id === e.id) === n).slice(0, 3);
 
