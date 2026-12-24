@@ -1,5 +1,7 @@
 # Putting CookedTranslate in the Chrome Web Store
 
+**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.2.0.
+
 For the first version, which only people with the link can install. Google changes this form now and then: if a field has another name, go by its meaning. Texts in grey boxes are ready to paste.
 
 ## Before you upload
@@ -21,9 +23,9 @@ Most subtitle tools help with every word, or with none. CookedTranslate helps on
 HOW IT WORKS
 • Open a Japanese video on YouTube. The subtitles start by themselves.
 • Answer one question: which kanji can you read? Six choices, from "None yet" to JLPT N1.
-• Words with harder kanji now show their reading and a short meaning.
+• Words above your level now show their reading and a short meaning, also words without kanji.
 • Click a word to pause and see its dictionary entry.
-• "I know this word" hides its help in every video. "Help me with this word" adds help to any other word, also to words without kanji.
+• "I know this word" hides its help in every video. "Help me with this word" adds help to any other word.
 • Point at the subtitles to see YouTube's English translation of the line, or keep it on all the time.
 • Drag the subtitles up or down if they are in the way. They stay there in every video.
 • The extension's icon at the top right of the browser opens the settings: your level, the English line, the meanings and the text size. In fullscreen, they are behind 火 at the top right of the video.
@@ -39,7 +41,7 @@ No account, no tracking, no ads. Your settings and your words stay in your brows
 This is an early version, and it's free. If a word is wrong or something confuses you, please write to the address on this page.
 
 CREDITS
-Dictionary: JMdict, the property of the Electronic Dictionary Research and Development Group, used in conformance with the Group's licence. JLPT levels from Jonathan Waller's JLPT Resources (tanos.co.uk), CC BY. Not affiliated with YouTube or with the JLPT.
+Dictionary: JMdict, the property of the Electronic Dictionary Research and Development Group, used in conformance with the Group's licence. JLPT levels from Jonathan Waller's JLPT Resources (tanos.co.uk), CC BY, with changes. Not affiliated with YouTube or with the JLPT.
 ```
 - **Category:** Education. **Language:** English.
 - **Store icon:** `extension/icons/128.png`
@@ -82,6 +84,11 @@ Then **Submit for review**. Most reviews take up to three days. For a new develo
 
 ## The 10 learners
 Look for them while you wait. People who study Japanese *and* watch Japanese YouTube already, at different levels, and **at least two with good Japanese**: a learner can't tell when a meaning is wrong. Read a community's rules about own projects before you post there.
+
+What we found about the places in December 2026, by reading, not by posting:
+- WaniKani's forum: posts about own tools mostly get 0 to 8 replies.
+- Bunpro's forum: [a personal story](https://community.bunpro.jp/t/how-wanikani-two-failed-jlpt-attempts-and-a-pile-of-unread-ebooks-led-me-to-yomumichi/206993) found testers. Its AI part met resistance: "I don't trust AI over native answers". So tell your story, and don't lead with AI.
+- r/LearnJapanese: own projects belong in the Wednesday thread, and its rules are said to forbid recommending AI. We couldn't open the rules ourselves.
 
 **The invitation**
 ```

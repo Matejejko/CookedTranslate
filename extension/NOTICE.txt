@@ -1,7 +1,8 @@
 CookedTranslate contains work by others, under the licences below.
 
 1. Dictionary: JMdict (dist/dict/words/)
-2. JLPT kanji levels: Jonathan Waller's JLPT Resources (in dist/content.js)
+2. JLPT levels of words and kanji: Jonathan Waller's JLPT Resources
+   (in dist/dict/words/ and dist/content.js)
 3. Tokenizer: kuromoji.js (in dist/background.js)
 4. In it: doublearray (in dist/background.js)
 5. The tokenizer's word list: IPADIC (dist/dict/*.dat.gz)
@@ -21,8 +22,10 @@ Licence: Creative Commons Attribution-ShareAlike 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/).
 
 Changes: the npm package @johnmorrisdotca/jisho shortened the entries and left
-out some senses; we split them into 256 compressed files. The files in
-dist/dict/words/ are shared under the same licence. For some common words the
+out some senses. We left out some rare words, put each entry's main reading
+first, added the irregular spellings that JMdict lists, added the JLPT levels
+(section 2) and split it all into 256 compressed files. The files in
+dist/dict/words/ are shared under the same licence. For many common words the
 extension shows a meaning of its own first.
 
 
@@ -32,7 +35,10 @@ extension shows a meaning of its own first.
 
 JLPT levels from Jonathan Waller's JLPT Resources
 (http://www.tanos.co.uk/jlpt/), licensed under Creative Commons "BY".
-Changes: reformatted, one string of kanji per level.
+Changes to the words: typing errors corrected, spelled as in JMdict, a few
+basic words added or moved, and written into the dictionary files. Changes to
+the kanji: one string per level, 320 missing kanji added and 143 moved, both
+by the level of their easiest word.
 
 
 ==============================================================================
