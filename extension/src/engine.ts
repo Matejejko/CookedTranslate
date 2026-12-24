@@ -128,7 +128,8 @@ const WHO =
   "(た|[たてい]る|ない|ある|たい|される|する|なる|れる|詳しい|[欲ほ]しい|[苦上下]手な|好きな|得意な|必要な|(希望|初めて|お持ち|ご存[知じ]|お考え|多く|大半|[全す]べて|全て|一般|他|ほか|以外|" +
   "海外|国外|外国|地元|住民|身内|家族|スタッフ|ファン|お店|視聴者|リスナー|デザイナー|[者師員]|[作専門政]家|[学先校]生|[男女]性|高齢|年配|年寄り|一人暮らし)の)";
 // Words that are read differently next to certain others: dictionary form, where (_ is the word itself), what to replace, by what.
-const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][] = [
+// PURE, here and below, keeps a table out of the scripts that don't use it.
+const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][] = /* @__PURE__ */ (() => [
   ["何", /_[だでとなのて]/, "なに", "なん"], // 何ですか, but 何を is なに
   ["風", /(な|いう)_/, "かぜ", "ふう"], // こんな風に
   ["後", /(^|[ぁ-ん、。\s…])_/, /.+/, "あと"], // 食べた後, but 一年後 is ご
@@ -216,7 +217,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["付", /(?<![日月\d０-９])_/, "づけ", "つき"], // フード付; else 5日付
   ["辛い", /(わさび|スパイス|カレー|キムチ|唐辛子|ソース|ラーメン|激辛|旨|うま|味|倍)[^。、]{0,8}_さ|_さ(を(増|足|調|加|取り|抑)|が(増|広|選|効)|控え|レベル|と[うコ旨甘]|は(控|マイルド))/, "つら", "から"], // hot food
   ["解く", /(?<!(紐|ひも|ヒモ|帯|結び目|縄|ロープ|荷物?|鎖|髪|ネクタイ)を\s?)_/, "ほど", "と"], // to solve; else to untie
-];
+])();
 
 // Names, and words in no dictionary, that the tokenizer cuts up or reads wrong: 文在寅 isn't "sentence", "the country" and
 // "tiger", and 李 isn't a plum. They get their reading, but no meaning. Longer ones first.
@@ -226,7 +227,7 @@ const NAMES =
 
 // Written the same, but another word: as it stands in the line, where (_ is the word itself), its dictionary form and its
 // reading here. The first that fits counts. "助詞" is for what's no word at all: それで in それでいい.
-const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] = [
+const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] = /* @__PURE__ */ (() => [
   ["行っ", /(?<![道先上前端橋]|通り)を\s?([^\sをにへて。、]{0,5}[^\sをにへて。、んい]で|[何毎][度回日年]も?|(実際|同時|[^\s]的|頻繁|密か|既|すで)に)?\s?_/, "行う", "おこなっ"], // 実験を行った
   ["行っ", /_(た|て(い?る|い?た|きた))\s?(\p{Script=Han}{0,4}(研究|実験|調査|検査|演説|手術|治療|試合|分析|工事|作業|行為|講演|会見|結果|取材|授業|練習|取引|捜査|測定|試験|例)|テスト|イベント|ライブ|オンライン)/u, "行う", "おこなっ"],
   ["行っ", /[がはで]\s?_て(い?る|い?た|いま)(こと|の[はがをも])/, "行う", "おこなっ"], // 私が行っているのは
@@ -288,17 +289,17 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
       return [s!, new RegExp(`${text(parts.slice(0, i))}_${text(parts.slice(i + 1))}`), s!, r!, "人名"];
     }),
   ),
-];
+])();
 
 const readings = (list: string): Record<string, string> => Object.fromEntries(list.split(" ").map((x) => [x[0], x.slice(1)]));
 // One-kanji words that the tokenizer takes for an ending when they follow a word like 昨日 or みんな: 昨日車で is くるま, not …しゃ.
-const OWN = readings(
+const OWN = /* @__PURE__ */ readings(
   "車くるま 家いえ 店みせ 人ひと 雨あめ 風かぜ 水みず 酒さけ 薬くすり 魚さかな 犬いぬ 虫むし 馬うま 体からだ 顔かお 口くち 手て 声こえ 歌うた 話はなし 物もの " +
     "色いろ 形かたち 力ちから 心こころ 国くに 街まち 道みち 山やま 川かわ 島しま 橋はし 坂さか 池いけ 林はやし 城しろ 外そと 上うえ 下した 次つぎ 日ひ 時とき 光ひかり " +
     "星ほし 石いし 草くさ 粉こな 油あぶら 皮かわ 骨ほね 紙かみ 箱はこ 袋ふくろ 玉たま 船ふね 神かみ 墓はか 罪つみ 君きみ 金かね 器うつわ",
 );
 // Adjectives that it takes for a noun or an ending before すぎ and そう: これ高そう is たか, not …だか.
-const STEM = readings(
+const STEM = /* @__PURE__ */ readings(
   "高たか 強つよ 弱よわ 長なが 短みじか 速はや 苦にが 旨うま 良よ 悪わる 寒さむ 熱あつ 重おも 軽かる 近ちか 痛いた 古ふる 薄うす 堅かた 臭くさ 尊とうと 賢かしこ 酷ひど 幼おさな",
 );
 
@@ -314,13 +315,15 @@ export const toWords = (tokens: Token[]): Word[] =>
     else if (t.pos_detail_3 === "名" && !SAID[w.s] && !INSTEAD[w.s]) w.p = "名";
     else if (t.pos_detail_1 !== "接尾") w.r = SAID[w.s] ?? w.r; // endings are fine: 三年間 is …かん
     else if (w.s === "家" && (before?.pos_detail_2 === "人名" || /^[ァ-ヶー]+$/.test(before?.surface_form ?? ""))) w.r = "け"; // 山田家
-    else if (before && !w.num && (/動詞|副詞可能|代名詞/.test([before.pos, before.pos_detail_1, before.pos_detail_2].join()) || /^(本当|ほんと|マジ|普通|自分|いくら|かなり|誰か|毎日|朝|[春夏秋冬]|週間|時間|[日時分年]|[^\p{L}\p{N}]+)$/u.test(before.surface_form)))
+    else if (before && (/動詞|副詞可能|代名詞/.test([before.pos, before.pos_detail_1, before.pos_detail_2].join()) || /^(本当|ほんと|マジ|普通|自分|いくら|かなり|誰か|毎日|朝|[春夏秋冬]|週間|時間|[日時分年]|[^\p{L}\p{N}]+)$/u.test(before.surface_form)))
       w.r = OWN[w.s] ?? w.r;
     else if (/[ぁ-ん]$/.test(before?.surface_form ?? "") && /^[手物者道馬時]$/.test(w.s)) w.r = OWN[w.s] ?? "もの";
     // No eye in 3人目, 2つ目 and 3着目.
     if (w.s === "目" ? t.pos_detail_1 === "接尾" || before?.surface_form === "つ" : before?.pos_detail_1 === "数" && /^.目$/.test(w.s)) w.num = true;
     if (w.s === "第" && tokens[i + 1]?.pos_detail_1 === "数") w.num = true;
     if (STEM[w.s] && /^(すぎ|過ぎ|そう)/.test(tokens[i + 1]?.surface_form ?? "")) Object.assign(w, { r: STEM[w.s], l: w.s + "い", aux: false });
+    // うわっ！ and さらっと are no forms of 植わる and 攫う: a verb's っ stands before て, た and the like (もらっとく, すっ飛ばす).
+    if (w.p === "動詞" && /^[ぁ-ん]+っ$/.test(w.s) && !/^([たてちつ]|と.|\p{Script=Han})/u.test(tokens.slice(i + 1).find((x) => x.surface_form.trim())?.surface_form ?? "")) w.p = "助詞";
     const text = (some: Token[]) => some.map((x) => x.surface_form).join("");
     const line = `${text(tokens.slice(0, i))}_${text(tokens.slice(i + 1))}`;
     for (const [l, where, from, to] of SAID_WHERE) if (w.l === l && where.test(line)) w.r = w.r.replace(from, to);
@@ -354,7 +357,7 @@ export const wordShard = (key: string): number => toHiragana(key).codePointAt(0)
 // Common words that the ranking below gets wrong or can't find: what to look up first instead, for the word as it stands in
 // the line or for its dictionary form. Add to it when users report one.
 const INSTEAD: Record<string, string> = {
-  だれ: "誰", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 意外と: "意外",
+  だれ: "誰", たたえる: "称える", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 意外と: "意外",
   熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", なんか: "何か", ママ: "お母さん", 出ろ: "出る", なれる: "なる",
   すごく: "すごく", 凄く: "凄く", 推し: "推し", 突き当たり: "突き当たり", 効きめ: "効き目", 済み: "済み", 集っ: "集う", 均: "百均", 染む: "染みる", 熱そ: "熱い",
   本当は: "本当", 何らかの: "何らか",
@@ -910,8 +913,8 @@ export const USUAL: Record<string, string> = {
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
 // they're in kana: anywhere else, a match is mostly a coincidence (する+と isn't "and then", 来+た isn't "all right").
-const PHRASES = new Set(
-  ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
+const PHRASES = /* @__PURE__ */ new Set(
+  /* @__PURE__ */ ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
     "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
     "どうぞよろしく いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),

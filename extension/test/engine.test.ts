@@ -100,7 +100,7 @@ describe("japaneseTrack", () => {
 
 describe("tokensOf", () => {
   // a tokenizer that knows a few words, the longest first, and takes every other letter for a word of its own
-  const words = ["判明", "思っ", "今日", "本", "一方", "でも"];
+  const words = ["判明", "思っ", "今日", "本", "一方", "でも", "お前"];
   const tokenize = (text: string) => {
     const tokens = [];
     while (text) {
@@ -122,6 +122,8 @@ describe("tokensOf", () => {
     expect(cut("で も")).toBe("で| |も");
     expect(cut("判A 明")).toBe("判|A| |明");
     expect(cut("判明")).toBe("判明");
+    expect(cut("今日 お前と")).toBe("今日| |お前|と");
+    expect(cut("今日 ")).toBe("今日| ");
   });
 });
 
@@ -226,6 +228,7 @@ describe("toWords", () => {
     const ken = "健 ケン 固有名詞 人名";
     expect(shown("中島 ナカジマ 固有名詞 人名", ken, "人 ジン 接尾").at(-1)).toBe("人  人名");
     expect(shown("中国 チュウゴク 固有名詞 地域", "人 ジン 接尾").at(-1)).toBe("人 じん 名詞");
+    expect(shown("ひろし ヒロシ 固有名詞 人名", "夢 ユメ").at(-1)).toBe("夢 ゆめ 名詞"); // no name ends like this after kana
   });
   it("takes 森 for a name only next to さん or another name", () => {
     const names = (...tokens: string[]) => line(...tokens).filter((w) => w.p === "人名").map((w) => w.s);
