@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.2.0. Version 0.1.2 worked on real YouTube; 0.2.0 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
+**Status:** version 0.3.0. Version 0.2.0 runs on real YouTube; 0.3.0 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -16,14 +16,18 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 4. Try it:
    - Words above your level show their reading above and a short meaning below, also words without kanji. An easier word shows only its reading, if it has a harder kanji.
    - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on every other word too.
+   - Each line is one sentence, or a part of a long one, and shows when it's said.
    - Point at the subtitles, or pause, to see YouTube's English line.
+   - `s` plays the sentence again, and so does ↺ next to the subtitles while you point at them. `a` goes one sentence back, `d` one forward.
    - The subtitles rest at the bottom and glide up while YouTube shows its controls. Drag them up or down, on a word or beside it. They stay there in every video.
-   - The CookedTranslate icon at the top right of the browser opens the settings: your kanji level, the English line (when you point, or always), the meanings (show or hide) and the text size. If you don't see the icon, it's behind the puzzle piece. In fullscreen, move the mouse: 火 at the top right of the video opens the same settings.
+   - 火 at the top right of the video opens the settings while YouTube shows its controls, in fullscreen too: your kanji level, the English line (when you point, or always), the meanings (show or hide), the text size, and the video (plays on, or waits when you point at the subtitles). The CookedTranslate icon at the top right of the browser opens the same settings. If you don't see it, it's behind the puzzle piece.
+   - Esc or a click on the picture closes a window. In fullscreen, Chrome keeps Esc for itself.
    - The CC button (or `c`) switches it off and on. Picking another subtitle language switches it off too.
 
 **Tell the Claude session** after 20 minutes of videos you'd watch anyway, some with creator-made subtitles and some with "Japanese (auto-generated)":
 - Which words show a wrong reading or meaning? Send each one with its sentence. This matters most.
 - Which words got help although you know them, and which didn't although you needed it? Which level did you choose?
+- Does a line show a sentence before it's said, or end at a strange place? Send the sentence. Press F12 and open **Console** too: the line that starts with `[CookedTranslate] captured ja captions` says whether YouTube told us when each word is spoken.
 - Does the line stay calm? Nothing should jump when the next line comes, and a gap between two words is only right where two long meanings stand side by side.
 - Subtitles that don't start within 10 seconds: press F12, open **Console** and copy the line that starts with `[CookedTranslate] Japanese subtitles not started`.
 

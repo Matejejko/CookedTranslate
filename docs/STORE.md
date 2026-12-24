@@ -1,6 +1,6 @@
 # Putting CookedTranslate in the Chrome Web Store
 
-**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.2.0.
+**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.3.0.
 
 For the first version, which only people with the link can install. Google changes this form now and then: if a field has another name, go by its meaning. Texts in grey boxes are ready to paste.
 
@@ -27,8 +27,9 @@ HOW IT WORKS
 • Click a word to pause and see its dictionary entry.
 • "I know this word" hides its help in every video. "Help me with this word" adds help to any other word.
 • Point at the subtitles to see YouTube's English translation of the line, or keep it on all the time.
+• Press S to hear a sentence again, A for the one before, D for the next. If you like, the video waits while you point at the subtitles.
 • Drag the subtitles up or down if they are in the way. They stay there in every video.
-• The extension's icon at the top right of the browser opens the settings: your level, the English line, the meanings and the text size. In fullscreen, they are behind 火 at the top right of the video.
+• 火 at the top right of the video opens the settings: your level, the English line, the meanings, the text size, and whether the video waits. The extension's icon in the browser opens the same.
 
 GOOD TO KNOW
 • It needs Japanese subtitles, made by the creator or automatically by YouTube. The automatic ones contain mistakes.
@@ -55,7 +56,7 @@ Shows the Japanese subtitles of YouTube videos with readings and meanings for th
 ```
 **Why `storage`**
 ```
-Saves the learner's settings (kanji level, English line, meanings, text size, where the subtitles are) and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
+Saves the learner's settings (kanji level, English line, meanings, text size, whether the video waits, where the subtitles are) and the words they marked as known or asked for help with, so the subtitles show the right help in the next video. This stays in the browser.
 ```
 **Why access to www.youtube.com** (host permission)
 ```
@@ -77,7 +78,7 @@ No account needed.
 1. Open <address of a video you tested> and press play.
 2. Within a few seconds the extension's Japanese subtitles replace YouTube's, and it asks which kanji you can read. Choose "N5".
 3. Harder words now show their reading above and their meaning below. Click a word to see its dictionary entry.
-The CC button switches it off and on. The extension's icon in the toolbar opens its settings.
+The CC button switches it off and on. 火 at the top right of the video opens its settings, and so does the extension's icon in the toolbar.
 ```
 
 Then **Submit for review**. Most reviews take up to three days. For a new developer it can be weeks.

@@ -55,7 +55,7 @@ async function pictures(context) {
   await worker.evaluate(() => chrome.storage.local.set({ level: 5 }));
   const p = await context.newPage();
   await p.goto("https://www.youtube.com/watch?v=first");
-  await p.addStyleTag({ content: `#movie_player { width: 640px; height: 400px; aspect-ratio: auto; background: none; } video, .ytp-chrome-bottom, .ytp-caption-window-container { opacity: 0; } #scene > svg { position: absolute; width: 100%; height: 100%; } #ct-box { --low: 40px !important; }` }); // one place, whether the controls show or not
+  await p.addStyleTag({ content: `#movie_player { width: 640px; height: 400px; aspect-ratio: auto; background: none; } video, .ytp-chrome-bottom, .ytp-caption-window-container, .ytp-cards-button { opacity: 0; } #scene > svg { position: absolute; width: 100%; height: 100%; } #ct-box { --low: 40px !important; }` }); // one place, whether the controls show or not
   await p.evaluate((svg) => {
     document.getElementById("movie_player").insertAdjacentHTML("afterbegin", `<div id="scene">${svg}</div><div id="title"></div>`);
     endAd();
@@ -63,7 +63,7 @@ async function pictures(context) {
   await p.evaluate(() => document.querySelector("video").play());
   await p.locator("#ct-box .ct-mean").first().waitFor();
   const headline = (...text) => p.evaluate((html) => { document.getElementById("title").innerHTML = html; }, title(...text));
-  const save = (name) => p.screenshot({ path: path.join(out, `${name}.png`) });
+  const save = (name) => p.screenshot({ path: path.join(out, `${name}.png`), animations: "disabled" }); // a window that has faded in
 
   await headline("Only the hard words get help", "Reading above, meaning below. By itself, while you watch.");
   await save("1-hard-words");
