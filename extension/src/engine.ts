@@ -4,25 +4,39 @@ export interface Line {
   start: number; // seconds
   end: number;
   text: string;
+  at?: number[]; // when each letter is said, spaces not counted. Only automatic captions know it.
 }
 
 interface Json3Event {
   tStartMs?: number;
   dDurationMs?: number;
-  segs?: { utf8?: string }[];
+  segs?: { utf8?: string; tOffsetMs?: number }[]; // in automatic captions one per word, with its time
 }
 
-/** YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON. */
-export function parseJson3(json: string): Line[] {
+const letters = (s: string): number => s.replace(/\s/g, "").length;
+
+/**
+ * YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON.
+ * Automatic rows roll up: one still shows while the next is spoken, so here it ends there. And their [音楽] is no speech.
+ */
+export function parseJson3(json: string, auto = false): Line[] {
   const events: Json3Event[] = JSON.parse(json).events ?? [];
   const lines: Line[] = [];
   for (const ev of events) {
-    const text = (ev.segs ?? []).map((s) => s.utf8 ?? "").join("").replace(/\n/g, " ").trim();
+    const segs = (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? ""), from: ((ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0)) / 1000 }));
+    const text = segs.map((s) => s.text).join("").replace(/\n/g, " ").trim();
     if (!text) continue;
-    const start = (ev.tStartMs ?? 0) / 1000;
-    lines.push({ start, end: start + (ev.dDurationMs ?? 0) / 1000, text });
+    const start = (ev.tStartMs ?? 0) / 1000, end = start + (ev.dDurationMs ?? 0) / 1000, before = lines.at(-1);
+    if (auto && before) before.end = Math.min(before.end, start);
+    lines.push({ start, end, text });
+    if (!segs.some((s) => s.from > start)) continue;
+    // Only a word's start is known. Its letters take up to 0.2 s each; what's left until the next word is a pause.
+    lines.at(-1)!.at = segs.flatMap(({ text, from }, i) => {
+      const n = letters(text), each = Math.min(0.2, Math.max(0, (segs[i + 1]?.from ?? end) - from) / n);
+      return Array.from({ length: n }, (_, j) => from + j * each);
+    });
   }
-  return lines;
+  return auto ? lines.filter((l) => !/^\[.*\]$/.test(l.text)) : lines;
 }
 
 /** The line on screen at time t: the latest-starting line that covers t (auto-caption lines overlap). */
@@ -30,6 +44,28 @@ export function currentLine<T extends Line>(lines: T[], t: number): T | undefine
   let hit: T | undefined;
   for (const l of lines) if (l.start <= t && t < l.end && (!hit || l.start >= hit.start)) hit = l;
   return hit;
+}
+
+/**
+ * The English for one of the Japanese lines. YouTube translates whole captions, or automatic rows at places of their own.
+ * Has one of them as many sentences as there are Japanese lines meanwhile, then each line gets its own. Else it all goes to
+ * the line that is said in the middle of it, and a line without any shows what it shares most time with.
+ */
+export function englishFor(line: Line, lines: Line[], english: Line[]): string {
+  const shared = (e: Line, l = line) => Math.min(e.end, l.end) - Math.max(e.start, l.start); // seconds
+  const near = english.filter((e) => shared(e) > 0).sort((a, b) => a.start - b.start);
+  const own = near.flatMap((e) => {
+    const parts = lines.filter((l) => shared(e, l) > 0), says = e.text.split(/(?<=[.!?…]["”')]?)\s+/), middle = (e.start + e.end) / 2;
+    if (says.length > 1 && says.length === parts.length) return says[parts.indexOf(line)]!;
+    return line.start <= middle && middle < line.end ? e.text : [];
+  });
+  return own.length ? own.join(" ") : near.sort((a, b) => shared(b) - shared(a))[0]?.text ?? "";
+}
+
+/** Where to go to hear the sentence at time t again (0), the one before it (-1) or the next (1). In a pause it's the last one said. */
+export function jumpTo(lines: Line[], t: number, by: number): number | undefined {
+  const starts = [...new Set(lines.map((l) => l.start))]; // two captions can start together
+  return starts[Math.max(0, starts.filter((s) => s <= t).length - 1 + by)];
 }
 
 interface CaptionTrack {
@@ -76,6 +112,7 @@ interface Token {
   pos_detail_1: string;
   pos_detail_2: string;
   pos_detail_3?: string;
+  conjugated_form?: string;
 }
 
 /**
@@ -334,6 +371,129 @@ export const toWords = (tokens: Token[]): Word[] =>
     const [, , l, r, p = "動詞"] = MISTAKEN.find(([s, where]) => w.s === s && where.test(line)) ?? [];
     return l === undefined ? w : { ...w, l, r: r!, p, aux: p === "人名" };
   });
+
+const sign = (t: Token): boolean => !/[\p{L}\p{N}]/u.test(t.surface_form) || t.surface_form === "笑"; // a mark, a space or （笑）
+
+/** Whether token i belongs to what's before it, so that no line can start with it. */
+const leans = (k: Token[], i: number): boolean => {
+  const { surface_form: s, pos, pos_detail_1 } = k[i]!;
+  return (
+    sign(k[i]!) || /^(助詞|助動詞)$/.test(pos) || /^(非自立|接尾)$/.test(pos_detail_1) ||
+    /^([ーっんぁぃぅぇぉゃゅょッンァィゥェォャュョ]|けれ?ども?$|[がで]$|とすれば$|通り$)/.test(s) ||
+    /^([てで]\|(いただ|頂)け|(と|って)\|(言|い[うっいえ]|思|呼)|かも\|[し知]れ)/.test(`${k[i - 1]?.surface_form}|${s}`)
+  );
+};
+
+const POLITE = /\|(です|ます|まし\|た|でし\|た|ませ(\|ん)?|でしょ(\|う)?|ましょ\|う|ください|下さい|なさい|ごめんなさい|すいません|ありがとう|こん(にち|ばん)は|じゃん)$/;
+
+/** Whether a new sentence starts at token i. Automatic captions have no 。, and many creators leave it out. */
+function newSentence(k: Token[], i: number, pause: boolean): boolean {
+  const next = k[i]!, text = (from: number, to: number) => k.slice(Math.max(0, from), to).map((t) => t.surface_form).join("|");
+  let j = i; // where the sentence before ends, without the marks and spaces behind it
+  while (j && sign(k[j - 1]!)) j--;
+  const marks = text(j, i);
+  if (!j || sign(next)) return false;
+  if (/。\s*$/.test(marks)) return true;
+  // なりますで、…, なりますでも、… and なりますなので、…: where nobody writes commas, these start the next sentence. But いますの で is ので.
+  const starts = /^(でも?|じゃあ?|な\|ので|だ\|から)(\||$)/.test(text(i, i + 2)) && k[j - 1]!.surface_form !== "の";
+  if (leans(k, i) && !starts) return false; // 「行きます。」と言った
+  if (/[。！？!?]/.test(marks)) return true;
+
+  let a = j - 1; // its last word, without ね, よ, か…
+  while (/終助詞/.test(k[a]?.pos_detail_1 ?? "")) a--;
+  const last = k[a], before = k.slice(0, a).filter((t) => !sign(t)).at(-1), tail = text(a + 1, j);
+  if (!last) return false;
+  // 今日はですね and 開くとですね are no sentences yet, nor is いいね in いいねボタン.
+  if (last.surface_form === "です" && /^ね/.test(tail) && before && (marks.startsWith("、") || before.pos_detail_1 === "副詞可能" ||
+    /^(助詞|接続詞|連体詞|副詞)$/.test(before.pos) || (/動詞/.test(before.pos) && !/^(ない|たい)$/.test(before.basic_form)))) return false;
+  if (last.surface_form === "いい" && tail === "ね" && next.pos === "名詞") return false;
+  if (POLITE.test("|" + text(a - 1, a + 1))) return true;
+  // 行く and 高い also stand before a noun (行く人), so they need a clearer sign. And these join two halves: 歩くあるいは走る.
+  if (!/動詞|形容詞/.test(last.pos) || !/^(基本形|命令)/.test(last.conjugated_form ?? "")) return false;
+  if (/^(あるいは|もしくは|または|かつ|ところ[がで]|どころか|よう|じゃ\|(ない(?!\|と)|なく|ね).*)(\||$)/.test(text(i, i + 3))) return false;
+  return pause || /^(でも|じゃあ)$/.test(next.surface_form) || /^(接続詞|感動詞|フィラー)$/.test(next.pos) || (tail !== "" && (tail !== "か" || last.surface_form === "う")); // not 行くか どうか
+}
+
+const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
+
+/**
+ * Captions -> lines with one sentence each, so nobody reads what only comes later. Creators' captions are split where a
+ * sentence ends. Automatic ones break wherever a row is full, also inside words: their rows are joined first, and a long
+ * sentence goes on in the next line.
+ */
+export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[]): (Line & { words: Word[] })[] {
+  type Part = [from: number, to: number]; // of the tokens
+  const out: (Line & { words: Word[] })[] = [];
+  let text = "", at: number[] = [];
+
+  /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
+  const cut = (end: number, more: boolean) => {
+    const k = auto ? tokenize(text) : tokensOf(text, tokenize), pos = [0]; // how many letters are before each token
+    for (const t of k) pos.push(pos.at(-1)! + letters(t.surface_form));
+    const time = (i: number) => at[pos[i]!] ?? end, size = ([from, to]: Part) => pos[to]! - pos[from]!;
+    const pause = (i: number) => (auto ? time(i) - at[pos[i]! - 1]! : 0);
+
+    let parts: Part[] = [], from = 0, silent = false;
+    for (let i = 1; i <= k.length; i++) {
+      silent ||= pause(i) > 1.5; // ends the line, but a particle or an ending after it still belongs there
+      if (i < k.length && !(silent && !leans(k, i)) && !newSentence(k, i, pause(i) > 0.6)) continue;
+      silent = false;
+      let to = i;
+      while (i < k.length && to - 1 > from && /^[「『（(【［[〈《“]$/.test(k[to - 1]!.surface_form)) to--; // these open the next one
+      parts.push([from, to]);
+      from = to;
+    }
+
+    /** How well a long sentence can go on in the next line from token i: near the middle, and at a pause or between two clauses. */
+    const place = (part: Part, i: number) => {
+      const before = k[i - 1]!, next = k[i]!, filler = /^(接続詞|感動詞|フィラー)$/;
+      if (leans(k, i)) return -9;
+      let good = -6 * Math.abs(size([part[0], i]) / size(part) - 0.5);
+      if (pause(i) > 0.6) good += 5;
+      if (filler.test(next.pos)) good += 2;
+      if (/^(する|なる|ある|いる|できる|ない)$/.test(next.basic_form)) good -= 3; // 確認する
+      if (before.pos_detail_1 === "接続助詞") good += 4; // て, けど, ので
+      else if (before.pos_detail_1 === "係助詞") good += 2; // は, も
+      else if (before.surface_form === "の" || /^(連体詞|接頭詞)$/.test(before.pos) || filler.test(before.pos)) good -= 3; // この, お, まあ
+      else if (before.pos === "副詞" || (/^(名詞|接頭詞)$/.test(next.pos) && /^(名詞|動詞|形容詞|助動詞)$/.test(before.pos))) good -= 2; // 関する原則
+      return good;
+    };
+    const halves = (part: Part): Part[] => {
+      if (size(part) <= LONG) return [part];
+      let best = -5, i = 0;
+      for (let x = part[0] + 1; x < part[1]; x++) if (place(part, x) > best) [best, i] = [place(part, x), x];
+      return i ? [...halves([part[0], i]), ...halves([i, part[1]])] : [part];
+    };
+    if (auto) parts = parts.flatMap(halves);
+
+    // What would be on screen for less than a second goes with the next one, or at the end with the one before.
+    const long: Part[] = [];
+    for (const [from, to] of parts) {
+      const last = long.at(-1);
+      if (last && (time(from) - time(last[0]) < 1 || (to === k.length && end - time(from) < 1))) last[1] = to;
+      else long.push([from, to]);
+    }
+    const rest = more && long.length > 1 ? long.pop()![0] : k.length;
+    for (const [from, to] of long) {
+      const words = toWords(k.slice(from, to).filter((t, i, all) => t.surface_form.trim() || (i > 0 && i < all.length - 1)));
+      out.push({ start: Math.round(time(from) * 1000) / 1000, end: to < k.length ? at[pos[to]! - 1]! + 0.3 : end, text: words.map((w) => w.s).join(""), words });
+    }
+    [text, at] = [k.slice(rest).map((t) => t.surface_form).join(""), at.slice(pos[rest])];
+  };
+
+  lines.forEach((line, i) => {
+    const n = letters(line.text), next = lines[i + 1];
+    if (/[a-z0-9]$/i.test(text) && /^[a-z0-9]/i.test(line.text)) text += " ";
+    text += line.text;
+    at = at.concat(line.at ?? Array.from({ length: n }, (_, j) => line.start + ((line.end - line.start) * j) / n));
+    if (!auto || !next || next.start - at.at(-1)! > 1.5) cut(line.end, false);
+    else if (text.length > 500) cut(line.end, true); // the tokenizer's time grows with the square of the length
+  });
+  out.sort((a, b) => a.start - b.start); // two speakers' captions can overlap
+  // A line stays until the next one, for 1.5 s at most. Without that its box would vanish for a moment.
+  out.forEach((line, i) => (line.end = Math.max(line.end, Math.min(line.end + 1.5, out[i + 1]?.start ?? Infinity))));
+  return out;
+}
 
 /**
  * Worth a click: anything with kanji (に対して too, a particle to kuromoji), and kana words other than particles,

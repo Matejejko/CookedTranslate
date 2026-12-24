@@ -1,9 +1,9 @@
-// Checks what a click on a word shows, on the built dictionary. Run it after `npm run build` whenever the ranking or the
-// dictionary package changes. `node test/lookup.mjs 20` also lists 20 misses.
+// Checks what a click on a word shows and where lines end, on the built dictionary. Run it after `npm run build` whenever
+// the rules or the dictionary package change. `node test/lookup.mjs 20` also lists 20 misses.
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { TokenizerBuilder } from "@patdx/kuromoji";
-import { canLookUp, findEntries, shardsFor, shortMeaning, toHiragana, tokensOf, toWords, units, USUAL } from "../src/engine.ts";
+import { canLookUp, findEntries, sentences, shardsFor, shortMeaning, toHiragana, tokensOf, toWords, units, USUAL } from "../src/engine.ts";
 
 const dict = new URL("../dist/dict/", import.meta.url);
 const gunzip = (file) => gunzipSync(readFileSync(new URL(file, dict)));
@@ -90,7 +90,16 @@ const other = [...listed].flatMap(([word, readings]) => {
 });
 console.log(`readings: ${other.length} of ${listed.size} listed words differ`);
 if (other.length > 162) wrong.push(`more than 162 listed words are read differently: ${other.join("; ")}`);
-console.log(`common words: ${wrong.length} wrong`, ...wrong.map((w) => `\n  ${w}`));
+
+// 6. Where lines end: the rows of cuts.txt, as a creator's caption and as an automatic one.
+for (const row of readFileSync(new URL("cuts.txt", import.meta.url), "utf8").split("\n").filter((x) => x && !x.startsWith("#"))) {
+  const want = row.replace("~", "").replace("_|", "|").replace("_", " "), text = row.replace(/[~|]/g, "").replace("_", " ");
+  for (const auto of row.startsWith("~") ? [true] : [true, false]) {
+    const got = sentences([{ start: 0, end: 0.3 * text.length, text }], auto, (t) => tokenizer.tokenize(t)).map((l) => l.text).join("|");
+    if (got !== want) wrong.push(`cut as ${got}, not ${want} (${auto ? "automatic" : "creator's"} caption)`);
+  }
+}
+console.log(`common words and lines: ${wrong.length} wrong`, ...wrong.map((w) => `\n  ${w}`));
 
 if (!(first / tried >= 0.85 && exact / tried >= 0.75) || wrong.length) {
   console.error("FAILED");
