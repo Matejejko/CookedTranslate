@@ -365,10 +365,12 @@ function frame(): void {
   const v = videoAt(location) ?? "";
   const player = document.getElementById("movie_player");
   const video = player?.querySelector("video");
-  // page-hook sets data-ct-off while captions are off or in another language, or an ad is playing, and data-ct-auto while the
-  // automatic ones are on. As long as we don't have those, the others will do.
+  // Twice a second, page-hook notes which video it looked at, and sets data-ct-off while its captions are off or in another
+  // language, and data-ct-auto while the automatic ones are on; as long as we don't have those, the others will do.
+  // Ads count here too: until page-hook looks again, the first line would flash.
   const auto = !!player?.hasAttribute("data-ct-auto");
-  const track = player?.hasAttribute("data-ct-off") ? undefined : [trackOf(v, auto), trackOf(v, !auto)].find((x) => jp.has(x));
+  const off = player?.getAttribute("data-ct-video") !== v || player.matches("[data-ct-off], .ad-showing");
+  const track = off ? undefined : [trackOf(v, auto), trackOf(v, !auto)].find((x) => jp.has(x));
   const lines = track && jp.get(track);
   player?.classList.toggle("ct-on", !!lines); // hide YouTube's own captions while ours show
   now = video && lines ? { video, lines } : undefined;
