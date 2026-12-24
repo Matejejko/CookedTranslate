@@ -24,7 +24,7 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 **Tell the Claude session** after 20 minutes of videos you'd watch anyway, some with creator-made subtitles and some with "Japanese (auto-generated)":
 - Which words show a wrong reading or meaning? Send each one with its sentence. This matters most.
 - Which words got help although you know them, and which didn't although you needed it? Which level did you choose?
-- Does the line stay calm: no gaps between the words, no jump when the next line comes?
+- Does the line stay calm? Nothing should jump when the next line comes, and a gap between two words is only right where two long meanings stand side by side.
 - Subtitles that don't start within 10 seconds: press F12, open **Console** and copy the line that starts with `[CookedTranslate] Japanese subtitles not started`.
 
 ## Repo
