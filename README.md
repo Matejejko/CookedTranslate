@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.3.0. Version 0.2.0 runs on real YouTube; 0.3.0 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
+**Status:** version 0.3.1. Version 0.3.0 runs on real YouTube; 0.3.1 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -15,8 +15,8 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 3. Play a Japanese YouTube video. The subtitles start by themselves within a few seconds and replace YouTube's own. The first time, they ask which kanji you can read.
 4. Try it:
    - Words above your level show their reading above and a short meaning below, also words without kanji. An easier word shows only its reading, if it has a harder kanji.
-   - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on every other word too.
-   - Each line is one sentence, or a part of a long one, and shows when it's said.
+   - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on other words too. For a name, the window shows how it's read.
+   - Each line is one sentence, or a part of a long one, and shows when it's said. In automatic subtitles, music, applause and laughter ([音楽], [拍手], [笑い]) get a line of their own.
    - Point at the subtitles, or pause, to see YouTube's English line.
    - `s` plays the sentence again, and so does ↺ next to the subtitles while you point at them. `a` goes one sentence back, `d` one forward.
    - The subtitles rest at the bottom and glide up while YouTube shows its controls. Drag them up or down, on a word or beside it. They stay there in every video.

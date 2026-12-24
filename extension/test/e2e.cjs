@@ -14,6 +14,7 @@ const japanese = json3([
   [40, 45, "夜中"],
   [46, 50, "原因が判\n明する"],
   [50, 57, "雨が降っています。傘を持って行きましょう。"],
+  [57, 59, "田中さんとジョンさんです"],
 ]);
 const english = json3([
   [0, 5, "Yesterday I went"],
@@ -339,6 +340,10 @@ async function oneVideo(context, shots) {
   await word("ちょっと").click();
   await button("Help me with this word").click();
   await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little");
+  await seek(58, "ジョン");
+  await explains("田中", "田中 たなか", "Maybe a name?");
+  await explains("ジョン", "Probably a name.", "jeon");
+  check(!(await button("Help me with this word").count()), "…and offers no help, as nothing would show", await popup.textContent());
 
   // Nothing gets through to the player
   await seek(1, "試");
@@ -372,7 +377,7 @@ async function oneVideo(context, shots) {
 async function moreVideos(context) {
   const { worker, save } = await storage(context);
   await save({ level: 5 });
-  const { p, line, word, play, seek, until, above, fontSize } = await open(context);
+  const { p, line, popup, word, play, seek, until, above, fontSize } = await open(context);
   await p.evaluate(() => endAd());
   await play();
   await until("no question when the level is known", () => document.querySelector("#ct-box .ct-mean") && document.querySelector("#ct-box .ct-pop").hidden);
@@ -413,8 +418,21 @@ async function moreVideos(context) {
   await hidden("picking English in YouTube's menu removes it too, and it stays away");
 
   // Other videos
-  await p.evaluate(() => open_("second"));
-  await until("the next video starts by itself, with the subtitles its creator made", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden]) .ct-word"));
+  await p.evaluate(() => open_("second", "/live/second?si=x"));
+  await until("the next one, a recorded live stream, starts by itself, with the subtitles its creator made", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden]) .ct-word"));
+  await p.evaluate(() => {
+    const video = document.querySelector("video");
+    video.pause();
+    video.currentTime = 1;
+    pick("a.ja");
+  });
+  await until("the viewer can change to the automatic subtitles", () => document.querySelector("#ct-box .ct-word")?.textContent.startsWith("皆"));
+  await word("皆").click();
+  await until("…whose English comes later", () => document.querySelector("#ct-box .ct-en").textContent === "Hello everyone.");
+  check(await popup.isVisible(), "…and doesn't close a word's window");
+  await p.evaluate(() => pick(".ja"));
+  await until("…and back, although YouTube doesn't load those again", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
+  await soon("…with their own English", () => p.locator("#ct-box .ct-en").textContent(), "Yesterday I went");
   await p.evaluate(() => open_("foreign"));
   await p.waitForTimeout(4000);
   check((await p.evaluate(() => picks.length)) === 0 && (await line.isHidden()), "an English video is left alone");
@@ -423,6 +441,7 @@ async function moreVideos(context) {
   check((await p.evaluate(() => picks.join())) === ".ja" && (await line.isVisible()), "going back to a video picks its subtitles once", await p.evaluate(() => picks));
 
   // Chrome updates the extension while the page is open
+  await seek(21, "洗濯物"); // words that were looked up before keep their help
   await seek(1, "試");
   await worker.evaluate(() => chrome.runtime.reload()).catch(() => {}); // the worker is gone before it can answer
   await until("after an update, the page asks to be refreshed", () => /Refresh the page/.test(document.querySelector("#ct-box .ct-pop:not([hidden])")?.textContent));
@@ -488,6 +507,16 @@ async function sentenceBySentence(context) {
   check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each line is one sentence or a sound, and a cut word is whole", seen);
   check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
   check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the English that belongs to it", seen);
+
+  // Should YouTube rename what page-hook asks for
+  await p.evaluate(() => {
+    const player = document.getElementById("movie_player"), { getOption } = player;
+    player.getOption = undefined;
+    setTimeout(() => (player.getOption = getOption), 1500);
+  });
+  await p.waitForTimeout(1000);
+  check(await line.isVisible(), "the line stays even when nobody can tell which subtitles are on");
+  await p.waitForTimeout(700);
 
   // A creator's caption with two sentences
   await p.evaluate(() => { open_("first"); document.querySelector("video").currentTime = 1; });

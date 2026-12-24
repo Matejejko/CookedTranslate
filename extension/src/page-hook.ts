@@ -3,7 +3,7 @@
 //
 // It does two things: copy the caption files the player fetches, and switch the
 // player's Japanese captions on.
-import { japaneseTrack } from "./engine";
+import { japaneseTrack, videoAt } from "./engine";
 
 const TIMEDTEXT = "/api/timedtext";
 const arrived = new Set<string>(); // ids of the videos whose Japanese captions came in
@@ -74,7 +74,7 @@ let pickedAt = 0; // the try at which we last picked the track
 
 setInterval(() => {
   const player = document.getElementById("movie_player") as Player | null;
-  const v = new URLSearchParams(location.search).get("v");
+  const v = videoAt(location);
   if (!player || !v) return;
   if (v !== watching) {
     watching = v;
@@ -90,6 +90,7 @@ setInterval(() => {
   const other = !!track.languageCode && (!track.languageCode.startsWith("ja") || !!track.translationLanguage?.languageCode);
   const off = ad || cc === "false" || other;
   player.toggleAttribute("data-ct-off", off);
+  player.toggleAttribute("data-ct-auto", isAuto(track));
 
   // Switch Japanese captions on, once per video. Not before it plays: in a background tab, or without autoplay, that can take a while.
   if (ad || tries === Infinity || player.querySelector("video")?.paused !== false) return;
