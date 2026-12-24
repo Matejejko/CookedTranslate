@@ -2,13 +2,13 @@
 # left out. A word reported as wrong goes in here first, with its sentence. Then it's fixed in src/engine.ts.
 何ですか 何(なん)=what
 何を食べる 何(なに)=what
-こんな風に切ります 風(ふう)=manner
+こんな風に切ります 風(ふう)=way, manner
 お米を炊く お米(おこめ)=rice
 米が高い 米(こめ)=rice
 食べた後に寝る 後(あと)=after, later
 一年後に会う 後(ご)=after, later
 日本の夏 日本(にほん)=Japan
-大勢の人が来た 大勢(おおぜい)=crowd of people
+大勢の人が来た 大勢(おおぜい)=many people
 正しく使う 正しく(ただしく)=right
 絵を描いてみた 絵を描い(えをかい)=to paint a picture
 何か描いてみた 描い(かい)=to draw
@@ -20,11 +20,11 @@
 持って来てくれた 持って来(もってき)=to bring
 寝ずに歩く 寝(ね)=to sleep
 忘れてしまったら教えて しまっ()=to finish
-最高（笑） 笑(わら)=LOL
+最高（笑） 笑(わら)=laughter, LOL
 誰もいない 誰も(だれも)=nobody, everyone
 何度も見た 何度も(なんども)=many times over
 夜中に起きた 夜中(よなか)=middle of the night
-帽子を被る 被る(かぶる)=to put on
+帽子を被る 被る(かぶる)=to wear, put on
 被害を被る 被る(こうむる)=to suffer
 店が開いている 開い(あい)=to open
 本を開いた 開い(ひらい)=to open
@@ -32,9 +32,9 @@
 大分に行った 大分(おおいた)=Ōita
 この方は先生です この方(このかた)=this person / way
 辛いけど美味しい 辛い(からい)=spicy
-別れが辛い 辛い(つらい)=painful
+別れが辛い 辛い(つらい)=painful, hard
 油を熱します 熱し(ねっし)=to heat
-やばい奴だ 奴(やつ)=fellow
+やばい奴だ 奴(やつ)=guy
 森の中を歩く 森(もり)=forest
 森さんが来た 森(もり)=
 洗濯物を干す 洗濯物(せんたくもの)=laundry
@@ -207,12 +207,12 @@
 しかたがない しかたがない=it can't be helped
 一気に飲む 一気に=in one go
 一向に進まない 一向に=not at all
-本格的な料理 本格的=genuine
+本格的な料理 本格的=serious, full-scale
 申し分ない 申し分ない=perfect
 申し分のない出来 申し分のない=perfect
-めっちゃうまい めっちゃ=extremely
+めっちゃうまい めっちゃ=really, super
 モテる男 モテ=being popular
-久しぶりに会う 久しぶり=a long time
+久しぶりに会う 久しぶり=after a long time
 おめでたい話 おめでたい=happy
 仕事中です 仕事中=at work
 一日中寝てた 一日中=all day long
@@ -248,19 +248,19 @@
 気のせいだ 気のせい=one's imagination
 雨のせいで せい=because of, fault
 お前のせいだ せい=because of, fault
-やっと着いた やっと=at last
+やっと着いた やっと=finally
 とにかく早い とにかく=anyway
 なるほどね なるほど=I see
 さすがですね さすが=as one would expect
-やっぱり好き やっぱり=as expected
+やっぱり好き やっぱり=after all
 たぶん来ない たぶん=probably
 もちろんです もちろん=of course
-いきなり来た いきなり=abruptly
-わざわざ来た わざわざ=expressly
+いきなり来た いきなり=suddenly
+わざわざ来た わざわざ=taking the trouble
 なかなか難しい なかなか=quite, not easily
-せっかく来た せっかく=with trouble
+せっかく来た せっかく=after all the effort
 ますます好き ますます=increasingly
-そろそろ行く そろそろ=soon
+そろそろ行く そろそろ=about time, soon
 とりあえず食べる とりあえず=for now, first
 むしろ好き むしろ=rather
 まったく違う まったく=completely
@@ -268,18 +268,18 @@
 あんまり食べない あんまり=not very
 めんどくさい めんどくさい=bothersome
 くだらない くだらない=stupid, trivial
-もったいない もったいない=wasteful
+もったいない もったいない=a waste
 かっこいい かっこいい=cool
 かわいそう かわいそう=poor thing, pitiful
 だいたい分かる だいたい=roughly, mostly
-ずいぶん待った ずいぶん=very
+ずいぶん待った ずいぶん=quite a lot, very
 わざと落とす わざと=on purpose
 ひたすら歩く ひたすら=intently
 いわゆる神回 いわゆる=what is called
-あらゆる方法 あらゆる=all
+あらゆる方法 あらゆる=every, all kinds of
 つまらない話 つまらない=dull
 すごく好き すごく=very, really
-ものすごく速い ものすごく=terrific
+ものすごく速い ものすごく=incredible, huge
 ちなみに私は ちなみに=by the way
 ところで今日は ところで=by the way
 登録者100万人ありがとう 人(にん)
@@ -299,11 +299,11 @@
 十分です 十分(じゅうぶん)=enough
 外はカリカリ中はふわふわ 中(なか)=inside
 たまに行く たまに=occasionally
-やばい奴だ 奴(やつ)=fellow
-奴らが来る 奴ら(やつら)=fellow
+やばい奴だ 奴(やつ)=guy
+奴らが来る 奴ら(やつら)=they, those guys
 女事務員がお金を奪われた 女(おんな)=woman
 長い間病に伏せていた 病(やまい)=illness
-偏見を抱いている 抱い(いだい)=to embrace
+偏見を抱いている 抱い(いだい)=to hold, hug
 脅かさないでよ 脅かさ(おどかさ)=to startle, threaten
 平和を脅かす 脅かす(おびやかす)=to threaten
 旗の下に集った 集っ(つどっ)=to meet
@@ -337,3 +337,174 @@
 天気が良かった 良かっ(よかっ)
 春がやって来た やって来(やってき)
 二人は仲良かった 仲良かっ(なかよかっ)
+# Wrong in a count on real subtitles and talks.
+森へは行った 行っ(いっ)=to go
+行ったことある？ 行っ(いっ)=to go
+行っちゃダメ 行っ(いっ)=to go
+薬を取りに行った 行っ(いっ)=to go
+実験を行った 行っ(おこなっ)=to do, to hold
+調査を実際に行った 行っ(おこなっ)=to do, to hold
+私たちが行った研究です 行っ(おこなっ)=to do, to hold
+彼らが行っているのは実験です 行っ(おこなっ)=to do, to hold
+時代の先を行っている 先を行っ(さきをいっ)
+上手く行ってる 上手く行っ(うまくいっ)=to go well, work out
+筋が通ってる 筋が通っ(すじがとおっ)=to make sense
+学校に通ってる 通っ(かよっ)=to commute, go to
+愛してるよ 愛し(あいし)=to love
+彼に来させるな 来さ(こさ)=to come
+走って来そうだ 来(き)
+彼女を追ってきた 追っ(おっ)=to chase
+彼を追って走る 追って(おって)=to chase
+手を引けよ 手を引けよ(てをひけよ)
+もう少し引け 引け(ひけ)=to pull
+役割を果たしてきた 役割を果たして(やくわりをはたして)
+部屋に入ろうとした 入ろう(はいろう)=to enter
+光が見えなくなる 見え(みえ)=to be visible, look
+よし見てくれ 見てくれ(みてくれ)=to see
+財布を失くした 失くし(なくし)=to lose
+車が停まった 停まっ(とまっ)=to stop
+車を降りなさい 降り(おり)=to get off, go down
+事務所に入れない 入れ(はいれ)=to enter
+水を入れない 入れ(いれ)=to put in
+ほら立てよ 立て(たて)=to stand
+雨が降りそうだ 雨が降り(あめがふり)=to rain
+雨は降りました 降り(ふり)=to fall
+駅で電車を降りました 降り(おり)=to get off, go down
+それでいいよ それ=that
+落ち着いてないし 落ち着い(おちつい)=to calm down
+火傷をした 火傷(やけど)=burn
+肋骨が折れた 肋骨(ろっこつ)=rib
+傍にいる 傍(そば)=side, nearby
+高い値でした 値(あたい)=value
+完治する 完治(かんち)=complete recovery
+何人もいます 何人(なんにん)=many people
+王達が集まった 達(たち)
+250時間潜りました 潜り(もぐり)=to dive
+地球の端です 端(はし)=edge, end
+後は任せろ 後(あと)=after, later
+この下だ 下(した)=under, below
+表で話す 表(おもて)=front, outside
+この表で説明します 表(ひょう)=table
+８カ国中三カ国 中(ちゅう)=during, while
+日本中が泣いた 日本中(にほんじゅう)
+アメリカ中で売れた 中(じゅう)=all over, throughout
+何年もの間 間(あいだ)=between, during
+登録してない方は登録してください 方(かた)=person, way of
+初めての方もどうぞ 方(かた)=person, way of
+知ってる方がいたら教えて 方(かた)=person, way of
+女性の方に人気です 方(かた)=person, way of
+右の方に行く 方(ほう)=side, direction
+声のする方に歩く 方(ほう)=side, direction
+した方がいい した方がいい(したほうがいい)
+額に汗をかく 額(ひたい)=forehead
+かなりの額になる 額(がく)=amount
+お腹　空いてる？ 空い(すい)=to be empty, free
+まだ開いてる 開い(あい)=to open
+本を開いてください 開い(ひらい)=to open
+ここに留まる 留まる(とどまる)=to stay, remain
+目に留まる 目に留まる(めにとまる)
+ピアノを弾き始めた 弾き(ひき)=to play
+主よ助けて 主(しゅ)=the Lord; main
+指輪の主は誰だ 主(ぬし)=owner, master
+新しい種が見つかった 種(しゅ)=species, kind
+小さな種だった 種(たね)=seed
+ドレイク家の人 家(け)=family, house of
+田中さん家に行く 家(ち)
+クリプトン星から来た 星(せい)=planet, star
+聖ニコラスの日 聖ニコラス(せいにこらす)
+貴様等に言う 等(ら)
+箱は空だった 空(から)=empty
+青い空だ 空(そら)=sky
+そばにいて、彼が側にいる 側(そば)=close by, next to
+どちらの側ですか 側(がわ)=side
+変な臭いだ 臭い(におい)=smell
+この部屋は臭いね 臭い(くさい)=stinking
+限りある生を生きる 生(せい)=life
+生のデータです 生(なま)=raw
+知る術がない 術(すべ)=way, means
+人気の無い場所 人気(ひとけ)=sign of people
+コップの縁です 縁(ふち)=rim
+噛み痕がある 痕(あと)=mark, trace
+お元気で、如何ですか 如何(いかが)
+今は何時だ 何時(なんじ)=what time
+1980年頃です 頃(ごろ)
+格好よく見える 格好よく(かっこよく)=attractive
+格好良かった 格好良かっ(かっこよかっ)=attractive
+"神が許すなら" 神(かみ)=god
+"家"へ帰る 家(いえ)=house
+（哲）おはよう 哲(あきら)=
+そう言いました 言い(いい)=to say
+違いありません 違いありません(ちがいありません)=surely, no doubt
+間違いありません 間違いありません(まちがいありません)=certainly, no doubt
+解り合える 解り合える(わかりあえる)=can understand each other
+決まり通りだ 決まり(きまり)=rule
+色が変わっている 変わっ(かわっ)=to change
+カメラが付いてる 付い(つい)=to be attached
+この手で掴む 手(て)=hand
+彼の車です 彼(かれ)=he
+昇進を頼もうと思う 頼も(たのも)=to ask, request
+君は向こう 向こう(むこう)=over there, beyond
+何と言っても最高だ 何と言っても(なんといっても)
+あいつらが来た あいつら=they, those guys
+何時でもどうぞ 何時でも(いつでも)=any time
+本当は違う 本当は(ほんとうは)=actually, in truth
+何らかの方法で 何らかの(なんらかの)=some kind of
+言葉を発した 発し(はっし)=to give off, emit
+完ぺきだ 完ぺき(かんぺき)=perfect
+素晴しい映画 素晴しい(すばらしい)=wonderful
+婦人が来た 婦人(ふじん)=lady, woman
+ついて来い ついて来い(ついてこい)=to follow
+目をつむって 目をつむっ(めをつむっ)
+済みませんでした 済みません(すみません)=I'm sorry, excuse me
+1日あたり20キロ 日(にち)
+釜山行きの列車 行き(いき)=going to, bound for
+願いが叶った 願い(ねがい)=wish, request
+それが何なのか分からない 何なの(なんなの)=what is it?
+嫌いな人がいる 嫌い(きらい)=to dislike, hate
+ちょっとした問題だ ちょっとした=slight, small
+企みがばれた 企み(たくらみ)=plot, scheme
+殺しは犯罪だ 殺し(ころし)=killing, murder
+この手の話は嫌いだ この手(このて)=this kind of
+そんなのどうでもいい どうでもいい=doesn't matter
+また会えて嬉しい 会え(あえ)=can meet
+待てないよ 待て(まて)=can wait
+ちょっと待て！ 待て(まて)=to wait
+手を洗えよ 洗えよ(あらえよ)=to wash
+もう行ける 行ける(いける)=can go
+早く来れる？ 来れる(これる)=can come
+止めて！ 止め(やめ)=to stop
+仕事を止めたい 止め(やめ)=to stop
+会うのを止めてから 止め(やめ)=to stop
+車を止めて 止め(とめ)=to stop
+投稿するのを止められない 止め(とめ)=to stop
+よく分った 分っ(わかっ)=to know, understand
+過去に拘っている 拘っ(こだわっ)
+長ければいい 長けれ(ながけれ)=long
+誰にも気づかれない 気づか(きづか)=to notice
+見せたい物がある 物(もの)=thing
+人間のなせる業だ 業(わざ)
+誰かいるか？ いるか()=to be
+1人当たり10個 当たり(あたり)=per; hit
+こう言う人もいる 言う(いう)=to say
+そう言うと笑った 言う(いう)=to say
+そう言う事だ そう言う(そういう)=such
+行けませんでした 行け(いけ)=can go
+彼が言うかも知れません 知れ(しれ)=might, maybe
+三重殺人 三重(さんじゅう)=triple
+三重の海で泳ぐ 三重(みえ)
+配列を解こうとして 解こ(とこ)
+紐を解こう 解こ(ほどこ)
+そう言えば彼はどこだ そう言えば(そういえば)=come to think of it
+何年も前に 何年(なんねん)=many years
+何人かの友達 何人(なんにん)=several people
+何人いる？ 何人(なんにん)=how many people
+何度か会った 何度(なんど)=several times
+くだらん話だ くだらん=stupid, trivial
+規則に従って行動する に従って(にしたがって)=according to
+続きは明日 続き(つづき)=the rest, sequel
+帰りが遅い 帰り(かえり)=way home, return
+借りがある 借り(かり)=debt, owing
+気づきを得た 気づき(きづき)=awareness, noticing
+向かいの店 向かい(むかい)=across, opposite
+償いをする 償い(つぐない)=making amends
+例えが悪い 例え(たとえ)=metaphor, example
