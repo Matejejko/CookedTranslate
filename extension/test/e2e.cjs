@@ -41,6 +41,20 @@ const spokenEnglish = json3([
   [9, 12, "[Music]"], piece(14, 16, ".  The friend I met yesterday in front of the station said, or"), piece(16, 18, "at least that's what my sister told me on the phone,"), piece(18, 20, "that I should wait for him a little bit longer"), [20.5, 24, "."],
 ]);
 
+// Automatic captions without word times, as the founder's video had them in December 2026: full stops, and two lines in a row,
+// which goes when the second line of the next one starts, or 3 s after its last word started when nobody speaks. A sound goes after 2 s.
+const untimed = json3([
+  [1, 8.6, "はい、こんにちは。今日は天気がとて\nもいいので、友達と二人で海まで歩い"],
+  [5.8, 12.6, "て行こうと思います。風もないですね。\nじゃあ、そろそろ行きましょう。"],
+  [16, 23.3, "あ、海が見えました[音楽]。写真を撮\nりましょう。本当にきれいですね。"],
+  [24, 26.02, "[音楽]"],
+  [28, 33, "じゃあ、またね。\n[音楽]"],
+]);
+const untimedEnglish = json3([ // a piece per line, and most sentences start too early
+  [1, 5.8, "Hi, hello.  Today the weather's so nice"], [3.4, 8.6, "that I'm going to walk to the sea with a"], [5.8, 12.6, "friend.  There's no wind.  Well then,"], [8.6, 12.6, "let's get going."],
+  [16, 23.3, "Ah, I can see the sea.  Let's take a"], [18.5, 23.3, "picture.  It's really beautiful."], [24, 26.02, "[Music]"], [28, 33, "Well then, see you."], [30.98, 33, "[Music]"],
+]);
+
 let failed = 0;
 const check = (ok, what, detail = "") => {
   console.log(ok ? `ok    ${what}` : `FAIL  ${what} ${JSON.stringify(detail)}`);
@@ -55,10 +69,11 @@ async function open(context, v = "first") {
     if (u.pathname !== "/api/timedtext") return route.fulfill({ contentType: "text/html", body: page });
     const auto = u.searchParams.get("kind") === "asr";
     if (auto) await new Promise((done) => setTimeout(done, u.searchParams.has("tlang") ? 1500 : 800)); // a file can take a while
-    if (u.searchParams.has("tlang")) return route.fulfill({ body: auto ? spokenEnglish : english });
+    const [said, saidEnglish] = u.searchParams.get("v") === "untimed" ? [untimed, untimedEnglish] : [spoken, spokenEnglish];
+    if (u.searchParams.has("tlang")) return route.fulfill({ body: auto ? saidEnglish : english });
     const key = u.searchParams.get("v") + u.searchParams.get("lang");
     asked[key] = (asked[key] ?? 0) + 1;
-    route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") !== "ja" ? english : auto ? spoken : u.searchParams.get("name") ? kana : japanese }); // the very first answer is empty
+    route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") !== "ja" ? english : auto ? said : u.searchParams.get("name") ? kana : japanese }); // the very first answer is empty
   });
   const p = await context.newPage();
   await p.setViewportSize({ width: 1280, height: 800 });
@@ -98,6 +113,29 @@ async function soon(what, get, want) {
     await new Promise((done) => setTimeout(done, 100));
   }
   check(got === want, what, got);
+}
+
+/** Plays an automatic video from its start, four times as fast, and compares what stands there: [seconds, line, English]. */
+async function plays(p, expected) {
+  await p.evaluate(() => { const video = document.querySelector("video"); video.pause(); video.currentTime = 0; });
+  await soon("nothing stands there before the first word", () => p.locator("#ct-box .ct-jp").textContent(), "");
+  await p.evaluate((last) => {
+    const video = document.querySelector("video"), line = document.querySelector("#ct-box .ct-jp"), english = document.querySelector("#ct-box .ct-en");
+    [video.currentTime, video.playbackRate, window.seen, window.done] = [0, 4, [], false];
+    video.play();
+    const look = () => {
+      const now = [line.textContent, english.textContent];
+      if (now.join() !== seen.at(-1)?.slice(1).join()) seen.push([video.currentTime, ...now]);
+      if (video.currentTime < last + 1) requestAnimationFrame(look);
+      else [video.playbackRate, window.done] = [1, true];
+    };
+    look();
+  }, expected.at(-1)[0]);
+  await p.waitForFunction(() => window.done, undefined, { timeout: 15000 });
+  const seen = (await p.evaluate(() => window.seen)).filter(([, jp]) => jp);
+  check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each automatic line is one sentence or a sound, and a cut word is whole", seen);
+  check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
+  check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the whole English sentence that belongs to it", seen);
 }
 
 /** The extension's service worker, and what is stored. */
@@ -554,26 +592,7 @@ async function sentenceBySentence(context) {
     [6.2, "とてもきれいな店です", "It's a very pretty shop."], [9, "[音楽]", "[Music]"], [14, "昨日駅の前で会った友達が", friend], [16, "もう少し待ってほしいと言っていたらしいという話だった", friend],
   ];
   await save({ level: 1, english: true }); // without readings and meanings, what stands there is what is said
-  await p.evaluate(() => { document.querySelector("video").currentTime = 0; });
-  await until("nothing stands there before the first word", () => !document.querySelector("#ct-box .ct-jp").textContent);
-  await pause();
-  await p.evaluate(() => {
-    const video = document.querySelector("video"), line = document.querySelector("#ct-box .ct-jp"), english = document.querySelector("#ct-box .ct-en");
-    [video.currentTime, video.playbackRate, window.seen] = [0, 4, []];
-    video.play();
-    const look = () => {
-      const now = [line.textContent, english.textContent];
-      if (now.join() !== seen.at(-1)?.slice(1).join()) seen.push([video.currentTime, ...now]);
-      if (video.currentTime < 21) requestAnimationFrame(look);
-      else [video.playbackRate, window.done] = [1, true];
-    };
-    look();
-  });
-  await until("a video with automatic captions plays", () => window.done);
-  const seen = (await p.evaluate(() => window.seen)).filter(([, jp]) => jp);
-  check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each line is one sentence or a sound, and a cut word is whole", seen);
-  check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
-  check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the whole English sentence that belongs to it", seen);
+  await plays(p, expected);
 
   // Two rows of English at most. In a small player a line shows its own part of the long sentence, as soon as the size changes.
   const english = p.locator("#ct-box .ct-en");
@@ -806,6 +825,29 @@ async function sentenceBySentence(context) {
   await soon("the miniplayer has neither subtitles nor settings", async () => (await line.isHidden()) && (await icon.isHidden()), true);
 }
 
+async function withoutWordTimes(context) {
+  await (await storage(context)).save({ level: 1, english: true });
+  const { p, seek, paused, until } = await open(context, "untimed");
+  const log = [];
+  p.on("console", (m) => log.push(m.text()));
+  await p.evaluate(() => endAd());
+  await p.evaluate(() => document.querySelector("video").play());
+  await until("a video without word times starts by itself", () => document.querySelector("#ct-box .ct-en")?.textContent);
+  check(log.some((x) => x.includes("ja captions: 9 lines, automatic, without word times")), "the console says that YouTube sent no word times", log);
+  const weather = "Today the weather's so nice that I'm going to walk to the sea with a friend.";
+  await plays(p, [
+    [1, "はい、こんにちは。", "Hi, hello."], [2.27, "今日は天気がとてもいいので、友達と", weather], [4.67, "二人で海まで歩いて行こうと思います。", weather],
+    [7.35, "風もないですね。", "There's no wind."], [8.6, "じゃあ、そろそろ行きましょう。", "Well then, let's get going."], // it stands in the middle of a row
+    [16, "あ、海が見えました。", "Ah, I can see the sea."], [17.41, "[音楽]写真を撮りましょう。", "Let's take a picture."], [19.38, "本当にきれいですね。", "It's really beautiful."],
+    [24, "[音楽]", "[Music]"], [28, "じゃあ、またね。", "Well then, see you."], [30.98, "[音楽]", "[Music]"],
+  ]);
+  await seek(10, "そろそろ");
+  await p.evaluate(() => { document.querySelector("video").pause(); });
+  await p.keyboard.press("s");
+  const t = await p.evaluate(() => document.querySelector("video").currentTime);
+  check(t >= 8.6 && t < 8.9 && !(await paused()), "S goes to where the sentence really starts", t);
+}
+
 async function placeAndFullscreen(context) {
   const { stored, save } = await storage(context);
   const { p, line, popup, word, paused, pause, play, seek, above, fontSize } = await open(context);
@@ -990,7 +1032,7 @@ async function placeAndFullscreen(context) {
   const extension = path.resolve(process.env.EXTENSION ?? path.join(__dirname, ".."));
   const run = (part, name) =>
     withExtension(extension, (context) => part(context, process.argv[2])).catch((e) => check(false, `${name} ran to its end`, e.message.split("\n").slice(0, 6).join(" ")));
-  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos"), run(sentenceBySentence, "sentence by sentence"), run(placeAndFullscreen, "place and fullscreen")]);
+  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos"), run(sentenceBySentence, "sentence by sentence"), run(withoutWordTimes, "without word times"), run(placeAndFullscreen, "place and fullscreen")]);
   console.log(failed ? `${failed} FAILED` : "all passed");
   process.exit(failed ? 1 : 0);
 })();

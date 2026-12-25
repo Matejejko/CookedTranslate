@@ -68,6 +68,34 @@ describe("parseJson3", () => {
     expect(parseJson3(json)[0]).toEqual({ start: 0, end: 4, text: "[音楽]" });
   });
 
+  // What YouTube sends for some videos: no word times, but two lines in a row, broken anywhere.
+  const said = (...rows: [from: number, to: number, utf8: string][]) =>
+    parseJson3(captions(...rows), true).map((l) => [l.start, l.end, l.text, ...(l.at ?? []).slice(-1)].map((x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x)));
+  it("gives each line of an automatic row a row of its own: the second starts when the row before goes", () => {
+    expect(said([10, 16.5, "明日は山です。はい\n、ここは駅ですか"], [14, 20, "ら、明日は山です。\n今日はここです。で"], [18.5, 23, "も、ここは山です。\n駅は明日ここです。"], [22, 30, "はい。"])).toEqual([
+      [10, 12.12, "明日は山です。はい", 11.6], [12.12, 14, "、ここは駅ですか", 13.52], // no row before: by its letters, each 0.2 s at most
+      [14, 16.5, "ら、明日は山です。", 15.6], [16.5, 18.5, "今日はここです。で", 18.1],
+      [18.5, 20, "も、ここは山です。", 19.83], [20, 22, "駅は明日ここです。", 21.6],
+      [22, 30, "はい。", 25.67],
+    ]);
+    expect(said([0, 9, "ここは駅です。"], [2, 6, "はい\n駅です"], [5, 8, "山"]).map((l) => l.slice(0, 2))).toEqual([[0, 2], [2, 3.2], [3.2, 5], [5, 8]]); // the row before outlasts it, so that says nothing
+  });
+  it("knows when the last word before a pause starts: 3 s before its row goes", () => {
+    expect(said([0, 7, "ここは駅です。はい。"], [9, 12, "山"])[0]).toEqual([0, 7, "ここは駅です。はい。", 4.05]); // not in the middle of 9 s
+    expect(said([0, 3, "ここは駅です。明日は山です。".repeat(3)], [9, 12, "山"])[0]).toEqual([0, 5.46, expect.any(String), 5.33]); // a long text with one single time: 0.13 s a letter, and it stays until then
+    expect(said([0, 3, "ここは駅です。明日は山です。"], [1.4, 4, "山"])[0]).toEqual([0, 1.4, "ここは駅です。明日は山です。", 1.3]);
+    expect(said([0, 3, "ここは駅です。明日は山です。".repeat(9)], [4, 7, "山"])[0]![3]).toBeLessThan(4); // never into the next row
+  });
+  it("gives a sound in an automatic row its own line, and the 。 behind it to the sentence before", () => {
+    expect(said([0, 5, "ここは駅です[音楽]。ま"], [3, 9, "はい。\n[音楽]"], [20, 21, "はい\n[音楽]"]).map((l) => l.slice(0, 3))).toEqual([
+      [0, 3, "ここは駅です。[音楽]ま"], [3, 6.98, "はい。"], [6.98, 9, "[音楽]"], // it goes 2 s after it started
+      [20, 20.26, "はい"], [20.26, 21, "[音楽]"], // not if that's before the row: what takes no time never shows
+    ]);
+  });
+  it("leaves a creator's line breaks alone", () => {
+    expect(parseJson3(captions([0, 4, "今日は\n駅です。"], [3, 8, "明日は\n山です。"]))).toEqual([{ start: 0, end: 4, text: "今日は 駅です。" }, { start: 3, end: 8, text: "明日は 山です。" }]);
+  });
+
   it("returns no lines when there are no events", () => {
     expect(parseJson3("{}")).toEqual([]);
   });
@@ -124,7 +152,7 @@ describe("sentences", () => {
     expect(seen(rows, true)).toEqual([[0, 5, "山です"], [5, 10, "[音楽]"], [30, 36.5, "駅です"]]);
   });
   it("shows no sound in the middle of a sentence, nor for less than a second", () => {
-    const rows = parseJson3(file({ 今日は: 0 }, { "[拍手]": 1000 }, { 駅です: 2000 }, { "[笑い]": 3000 }, { 山です: 3900 }), true);
+    const rows = parseJson3(file({ 今日は: 0 }, { "[拍手]": 800 }, { 駅です: 1800 }, { "[笑い]": 3000 }, { 山です: 3900 }), true);
     expect(seen(rows, true)).toEqual([[0, 3.9, "今日は駅です"], [3.9, 10.4, "山です"]]);
   });
   it("keeps a particle with the line before, however long the speaker waits", () => {
@@ -152,6 +180,15 @@ describe("sentences", () => {
     expect(Math.max(...sizes)).toBeLessThan(530); // kuromoji's time grows with the square of it
     expect(new Set(lines.map((l) => l.text))).toEqual(new Set(["今日は大きい駅です"]));
     expect(lines).toHaveLength(200);
+  });
+  it("knows when each sentence in an automatic line begins, and that a line can go on with one", () => {
+    const rows = [{ start: 0, end: 1.2, text: "駅です" }, { start: 1.2, end: 13.2, text: "大きい駅は".repeat(6) + "山です" }, { start: 13.2, end: 15, text: "山" }];
+    const lines = sentences(rows, true, tokenize);
+    expect(lines.map((l) => [l.start, l.begins])).toEqual([[0, [0]], [1.2, [1.2]], [6.655, []], [13.2, [13.2]]]);
+    expect(sentences([{ start: 0, end: 1.6, text: "駅です明日は山です" }], true, tokenize).map((l) => l.begins)).toEqual([[0, 0.533]]);
+    expect(sentences(rows, false, tokenize).some((l) => l.begins)).toBe(false);
+    const long = [...("大きい駅は".repeat(8) + "山です").repeat(20).matchAll(/.{1,13}/g)].map(({ 0: text }, i) => ({ start: i * 3, end: i * 3 + 3, text }));
+    expect(sentences(long, true, tokenize).flatMap((l) => l.begins)).toHaveLength(20); // it's read in pieces, but no sentence begins there
   });
   it("keeps two English words apart that stood in two rows", () => {
     expect(seen([{ start: 0, end: 2, text: "今日はnew" }, { start: 2, end: 4, text: "york駅です" }], true)).toEqual([[0, 5.5, "今日はnew york駅です"]]);
@@ -193,6 +230,35 @@ describe("englishFor", () => {
       "Yes. It's a station. Really?", "It's a station. Really?", "It's a station.", "It's a station.",
     ]);
   });
+  // Automatic captions: every sentence is translated by itself, but the English one often starts and ends too early.
+  const auto = (start: number, end: number, ...begins: number[]) => ({ start, end, text: "", begins });
+  it("pairs automatic sentences in order: the last line of one doesn't show the next one's English", () => {
+    const lines = [auto(0, 3, 0), auto(3, 5), auto(5, 8, 5), auto(8, 11, 8)], english = [line(0, 2.8, "One."), line(3, 5.2, "Two."), line(5.4, 11, "Three.")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["One.", "One.", "Two.", "Three."]);
+    expect(lines.map((l) => englishFor({ ...l, begins: undefined }, lines, english))).toEqual(["One.", "Two.", "Three.", "Three."]); // by time alone
+    expect(lines.map((l) => englishFor(l, lines, [line(0, 2, "One."), line(3, 5, "Two."), line(5.5, 8, "Three.")]))).toEqual(["One.", "One.", "Two.", "Three."]); // over 2 s too early
+    expect(englishFor(lines[2]!, lines.slice(0, 3), [line(0, 2.8, "One."), line(4.7, 4.85, "Two."), { ...line(4.9, 8, "[Music]"), sound: true }])).toBe("Two."); // nobody says that
+  });
+  it("shows the English of every sentence in a line, and each only once", () => {
+    const lines = [auto(0, 3, 0, 0.6), auto(3, 6, 3, 5), auto(6, 9, 6)], english = [line(0, 0.2, "Yes."), line(0.4, 2, "One."), line(3, 5.8, "Two."), line(6, 8, "Three.")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["Yes. One.", "Two.", "Three."]);
+  });
+  it("gives a sentence that became two in English the one that's said meanwhile", () => {
+    const lines = [auto(0, 4, 0), auto(4, 8), auto(8, 9, 8)], english = [line(0, 3.8, "One."), line(4.4, 7, "And a half."), line(7.5, 9, "Two.")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["One.", "And a half.", "Two."]);
+  });
+  it("gives a sentence without its own English the one before, and falls back on the time", () => {
+    const lines = [auto(0, 3, 0), auto(3, 6, 3), auto(6, 9, 6)], english = [line(0, 2, "One, and one more."), line(6.5, 9, "Two.")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["One, and one more.", "One, and one more.", "Two."]);
+    expect(englishFor(lines[1]!, [...lines.slice(0, 2), auto(20, 22, 20)], [line(0, 2.8, "One."), line(17, 19, "Two."), line(20, 21, "Three.")])).toBe("One."); // 14 s apart is no pair
+    expect(englishFor(auto(4, 6), [auto(4, 6)], [line(3, 5, "Somebody talks for hours.")])).toBe("Somebody talks for hours."); // no sentence starts nearby
+    expect(englishFor(lines[0]!, lines, [])).toBe("");
+  });
+  it("takes no time in a broken file, where thousands of sentences start at once", () => {
+    const lines = Array.from({ length: 5000 }, () => auto(0, 1, 0)), began = performance.now();
+    expect(englishFor(lines[0]!, lines, Array.from({ length: 5000 }, () => line(0, 1, "One.")))).toContain("One.");
+    expect(performance.now() - began).toBeLessThan(500);
+  });
   it("puts [Music] under [音楽], and no sentence there", () => {
     const music = { ...line(4, 9), sound: true as const }, lines = [line(0, 4), music, line(9, 12)];
     expect(lines.map((l) => englishFor(l, lines, [line(0, 5, "Hello."), { ...line(5, 8.5, "[Music]"), sound: true }, line(8.5, 12, "Bye.")]))).toEqual(["Hello.", "[Music]", "Bye."]);
@@ -202,10 +268,8 @@ describe("englishFor", () => {
 });
 
 describe("wholeEnglish", () => {
-  /** A row as parseJson3 gives it, where each letter takes 0.1 s. Some rows don't say when their words are said. */
-  const row = (start: number, text: string, timed = true): Line => ({
-    start, end: start + 3, text, ...(timed && { at: Array.from({ length: text.replace(/\s/g, "").length }, (_, i) => start + i / 10) }),
-  });
+  /** A row as parseJson3 gives it, where each letter takes 0.1 s. */
+  const row = (start: number, text: string): Line => ({ start, end: start + 3, text, at: Array.from({ length: text.replace(/\s/g, "").length }, (_, i) => start + i / 10) });
   const texts = (...rows: Line[]) => wholeEnglish(rows).map((e) => e.text);
   const times = (...rows: Line[]) => wholeEnglish(rows).map((e) => [e.start, e.end].map((t) => Math.round(t * 10) / 10));
 
@@ -218,11 +282,6 @@ describe("wholeEnglish", () => {
     expect(times(row(0, "Good morning. I'm walking"), row(4, "to the station"), row(30, "."), row(32, "Fine."))).toEqual([[0, 1], [1.2, 5.1], [32, 32.3]]);
     expect(times(row(3, "...so I'm back."), row(9, "[music] Fine."))).toEqual([[3, 4.1], [9.7, 10]]);
   });
-  it("spreads a piece without word times over its own time, or more if that's short for so many letters", () => {
-    expect(times({ ...row(0, "Okay.", false), end: 4 }, row(6, "Fine."))).toEqual([[0, 2.4], [6, 6.3]]);
-    expect(times(row(0, "It was here. It was gone.", false), row(10, "Fine."))).toEqual([[0, 1.6], [2, 3.6], [10, 10.3]]); // at most 0.2 s a letter
-    expect(times({ ...row(0, "It was here. It was gone.", false), end: 2 }, row(2, "Fine."))).toEqual([[0, 0.8], [1, 1.8], [2, 2.3]]);
-  });
   it("leaves out the sounds inside a sentence, and keeps those with a row of their own", () => {
     expect(texts(row(0, "We can go"), row(2, "[music].  Right, let's"), row(4, "[Applause and cheering] go."))).toEqual(["We can go.", "Right, let's go."]);
     expect(texts({ ...row(0, "[Music]"), sound: true }, row(5, "Hello."))).toEqual(["[Music]", "Hello."]);
@@ -230,6 +289,7 @@ describe("wholeEnglish", () => {
   });
   it("knows a full stop that ends no sentence", () => {
     expect(texts(row(0, "Mr. Tanaka runs 3.5 km. \"Stop!\" he says..."), row(5, "Really? yes."))).toEqual(["Mr. Tanaka runs 3.5 km.", "\"Stop!\"", "he says...", "Really?", "yes."]);
+    expect(texts(row(0, "The card is..."), row(3, "yeah. Not good… you know. I see... I do."))).toEqual(["The card is... yeah.", "Not good… you know.", "I see...", "I do."]); // カードがうん。
   });
   it("also cuts English without any full stop, and loses nothing", () => {
     const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" "), out = texts(row(0, words));

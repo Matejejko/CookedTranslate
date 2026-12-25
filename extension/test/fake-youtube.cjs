@@ -41,6 +41,7 @@ function fakePlayer() {
   const videos = {
     first: { title: "朝の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, made] },
     auto: { title: "昼の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto] },
+    untimed: { title: "夕方の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto] },
     second: { title: "夜の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto, made, named] },
     foreign: { title: "Morning walk", tracks: [{ languageCode: "en", kind: "asr", vssId: "a.en" }, made] },
   };

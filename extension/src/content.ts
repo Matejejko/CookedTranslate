@@ -90,7 +90,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     return; // not json3: nothing to show
   }
   if (!p.get("v") || !lines.length) return;
-  const kind = !auto ? "" : lines.some((l) => l.at) ? ", automatic, with word times" : ", automatic, without word times";
+  const kind = !auto ? "" : body.includes("tOffsetMs") ? ", automatic, with word times" : ", automatic, without word times";
   console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines${kind}`);
   const track = trackAt(url);
   if (p.get("tlang") === "en") en.set(track, auto ? wholeEnglish(lines) : lines);
