@@ -16,6 +16,7 @@ import {
   toggleMark,
   trackAt,
   units,
+  wholeEnglish,
   type Entry,
   type Learner,
   type Line,
@@ -92,7 +93,7 @@ window.addEventListener("message", (e: MessageEvent) => {
   const kind = !auto ? "" : lines.some((l) => l.at) ? ", automatic, with word times" : ", automatic, without word times";
   console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines${kind}`);
   const track = trackAt(url);
-  if (p.get("tlang") === "en") en.set(track, lines);
+  if (p.get("tlang") === "en") en.set(track, auto ? wholeEnglish(lines) : lines);
   else if (!p.has("tlang") && p.get("lang")?.startsWith("ja")) {
     if (!jp.has(track)) jp.set(track, lines); // plain rows for now; a later copy waits for its words, so the furigana don't flicker
     ask({ type: "cut", lines, auto }).then(
@@ -181,7 +182,10 @@ function makeOverlay() {
   box.id = "ct-box";
   draggable(wrap, box);
   waiting(wrap);
-  new ResizeObserver(() => spread(line)).observe(box); // the text grows with the player
+  new ResizeObserver(() => { // the text grows with the player
+    spread(line);
+    translated = undefined; // more or less English fits now
+  }).observe(box);
   // Keep clicks and keys inside the overlay away from YouTube's player (play/pause, fullscreen, shortcuts, double speed while the button is held).
   for (const type of ["click", "dblclick", "pointerdown", "mousedown", "keydown"]) box.addEventListener(type, (e) => e.stopPropagation());
   // Clicking a button leaves the focus on the player, so Space still pauses. Dragging the line selects no text.
@@ -206,6 +210,15 @@ function spread(line: HTMLElement): void {
   means.forEach((m, i) => {
     if (!beside(i + 1)) words[i]!.style.marginRight = `${Math.max(0, at(m).right - row(words[i]!).right - side)}px`;
   });
+}
+
+const pen = document.createElement("canvas").getContext("2d")!; // measures the English, also while nobody sees it
+
+/** Do two rows on screen hold this English? The first can end early, because the next word is too long for it. The 90% and the 28 px are in look.css. */
+function fits(text: string): boolean {
+  const { font, fontSize } = getComputedStyle(ui!.english);
+  pen.font = font;
+  return pen.measureText(text).width < 2 * (0.9 * ui!.box.clientWidth - 28) - 5 * parseFloat(fontSize);
 }
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
@@ -398,7 +411,8 @@ function frame(): void {
   const key = `${track}|${line?.start}|${version}|${!!line?.units}`;
   if (key !== drawn || en.get(track) !== translated) { // it can come later than the line
     translated = en.get(track);
-    ui.english.textContent = line ? englishFor(line, lines, translated ?? []) : "";
+    ui.box.style.setProperty("--z", String(prefs.scale));
+    ui.english.textContent = line ? englishFor(line, lines, translated ?? [], fits) : "";
   }
   if (key !== drawn) {
     const text = el("span", "", ...(line ? lineNodes(line) : []));
@@ -407,7 +421,6 @@ function frame(): void {
     drawn = key;
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);
-    ui.box.style.setProperty("--z", String(prefs.scale));
     place(ui.box);
     spread(ui.line);
     show({ ...prefs, ...(answered && { level: me.level }) });

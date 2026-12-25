@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.3.2. Version 0.3.1 runs on real YouTube; 0.3.2 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
+**Status:** version 0.3.3. Version 0.3.1 runs on real YouTube; what came after it is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -32,23 +32,24 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 - Subtitles that don't start within 10 seconds: press F12, open **Console** and copy the line that starts with `[CookedTranslate] Japanese subtitles not started`.
 - Strange English? Send the video's subtitle files, as below.
 
-**Save a video's subtitle files.** Claude can't open YouTube, so this is how it gets to see what YouTube sends. Play the video with its Japanese subtitles, press F12, open **Console** and paste this. Chrome may want you to type `allow pasting` first. It saves `captions.json`, which holds the video's id, its Japanese and English subtitles, and whether your browser has a translator of its own.
+**Save a video's subtitle files.** Claude can't open YouTube, so this is how it gets to see what YouTube sends. Play the video with its Japanese subtitles, press F12, open **Console** and paste this. Chrome may want you to type `allow pasting` first. It saves `captions.json`, which holds the Japanese and English subtitles of every video whose subtitles you saw in this tab, and those videos' ids.
 ```js
 (async () => {
-  const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.includes("/api/timedtext"));
   performance.setResourceTimingBufferSize(9999);
+  const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.includes("/api/timedtext"));
   if (!urls.length) return "Nothing yet: open another video, come back to this one, and paste it again.";
-  const files = await Promise.all([...new Set(urls)].map(async (u) => {
-    const p = new URL(u).searchParams;
-    return { v: p.get("v"), track: [p.get("kind"), p.get("lang"), p.get("tlang")].filter(Boolean).join("-"), text: await (await fetch(u)).text() };
-  }));
-  const tracks = movie_player.getPlayerResponse().captions?.playerCaptionsTracklistRenderer.captionTracks?.map((t) => t.vssId);
-  const translator = "Translator" in self ? await Translator.availability({ sourceLanguage: "ja", targetLanguage: "en" }) : "none";
+  const files = {};
+  for (const url of urls) for (const english of [false, true]) {
+    const u = new URL(url), p = u.searchParams;
+    p.delete("tlang");
+    if (english) p.set("tlang", "en");
+    files[[p.get("v"), p.get("kind"), p.get("lang"), english && "to English"].filter(Boolean).join(" ")] ??= await (await fetch(u)).text();
+  }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ files, tracks, translator })]));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(files)]));
   a.download = "captions.json";
   a.click();
-  return "Saved captions.json with " + files.map((f) => f.track).join(", ");
+  return "Saved captions.json: " + Object.keys(files).join(", ");
 })();
 ```
 

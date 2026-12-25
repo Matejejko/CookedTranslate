@@ -34,7 +34,12 @@ const spoken = json3([
   [18, 24, [["た", 18], ["らしい", 18.2], ["と", 18.6], ["いう", 18.7], ["話", 19], ["だっ", 19.3], ["た", 19.5]]],
 ]);
 const kana = json3([[0, 5, "きのう しあいを みました"]]); // the creator's second Japanese track
-const spokenEnglish = json3([[0.4, 5.2, "Hello everyone. Today we're"], [3.2, 8, "in front of the station"], [6.4, 13, "It's a very pretty shop"], [9, 12, "[Music]"]]);
+// YouTube's English for them: whole sentences, but in pieces that break anywhere, with their words spread evenly over the time.
+const piece = (from, to, text) => [from, to, text.split(/(?<=\s)(?=\S)/).map((word, i, all) => [word, from + ((to - from) * i) / all.length])];
+const spokenEnglish = json3([
+  piece(0.4, 3.2, "Hello everyone.  Today we're"), piece(3.2, 4.9, "at the shop in front of"), piece(4.9, 7.7, "the station.  It's a very"), piece(7.7, 9, "pretty shop"),
+  [9, 12, "[Music]"], piece(14, 16, ".  The friend I met yesterday in front of the station said, or"), piece(16, 18, "at least that's what my sister told me on the phone,"), piece(18, 20, "that I should wait for him a little bit longer"), [20.5, 24, "."],
+]);
 
 let failed = 0;
 const check = (ok, what, detail = "") => {
@@ -542,10 +547,11 @@ async function sentenceBySentence(context) {
   await popup.getByRole("button", { name: "N5" }).click();
   check(log.some((x) => x.includes("ja captions: 8 lines, automatic, with word times")), "the console says whether YouTube sent a time per word", log);
 
-  // One sentence at a time. An automatic track says when each word is spoken.
+  // One sentence at a time. An automatic track says when each word is spoken. A long sentence takes two lines, with the same English.
+  const said = "The friend I met yesterday in front of the station said,", friend = `${said} or at least that's what my sister told me on the phone, that I should wait for him a little bit longer.`;
   const expected = [
-    [0.4, "皆さんこんにちは", "Hello everyone."], [2.4, "今日は駅の前の店に来ています", "Today we're in front of the station"],
-    [6.2, "とてもきれいな店です", "It's a very pretty shop"], [9, "[音楽]", "[Music]"], [14, "昨日駅の前で会った友達が", ""], [16, "もう少し待ってほしいと言っていたらしいという話だった", ""],
+    [0.4, "皆さんこんにちは", "Hello everyone."], [2.4, "今日は駅の前の店に来ています", "Today we're at the shop in front of the station."],
+    [6.2, "とてもきれいな店です", "It's a very pretty shop."], [9, "[音楽]", "[Music]"], [14, "昨日駅の前で会った友達が", friend], [16, "もう少し待ってほしいと言っていたらしいという話だった", friend],
   ];
   await save({ level: 1, english: true }); // without readings and meanings, what stands there is what is said
   await p.evaluate(() => { document.querySelector("video").currentTime = 0; });
@@ -567,7 +573,31 @@ async function sentenceBySentence(context) {
   const seen = (await p.evaluate(() => window.seen)).filter(([, jp]) => jp);
   check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each line is one sentence or a sound, and a cut word is whole", seen);
   check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
-  check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the English that belongs to it", seen);
+  check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the whole English sentence that belongs to it", seen);
+
+  // Two rows of English at most. In a small player a line shows its own part of the long sentence, as soon as the size changes.
+  const english = p.locator("#ct-box .ct-en");
+  const resize = (width) => english.evaluate(async (e, width) => {
+    document.getElementById("movie_player").style.width = width;
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    return [e.textContent, Math.round((e.clientHeight - 4) / 1.4 / parseFloat(getComputedStyle(e).fontSize))];
+  }, width);
+  await save({ english: false, scale: 1.25 });
+  await resize("480px");
+  await p.mouse.move(900, 600);
+  await seek(14.2, "友達");
+  await soon("the English is hidden while the video plays", () => english.isHidden(), true);
+  await pause();
+  const rows = [];
+  for (let width = 480; width <= 1280; width += 40) rows.push(await resize(`${width}px`));
+  check(String(rows[0]) === `${said},2` && String(rows.at(-1)) === `${friend},2`, "a small player shows a line's own part of a long sentence, a big one all of it", rows);
+  check(rows.every(([, n]) => n <= 2), "…and it never needs a third row", rows);
+  check((await resize("700px"))[0] === said, "large text takes more room", await resize("700px"));
+  await save({ english: true, scale: 1 });
+  await soon("…and normal text less", () => english.textContent(), friend);
+  check(String(await resize("")) === `${friend},1`, "in a big player it needs one row", await resize(""));
+  await play();
+  await seek(19, "話");
 
   // Should YouTube rename what page-hook asks for
   await p.evaluate(() => {

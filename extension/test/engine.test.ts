@@ -7,6 +7,7 @@ import {
   findEntries,
   furigana,
   japaneseTrack,
+  inTwoRows,
   jumpTo,
   kanjiLevels,
   needsHelp,
@@ -22,6 +23,7 @@ import {
   trackAt,
   units,
   videoAt,
+  wholeEnglish,
   type Learner,
   type Line,
   type Unit,
@@ -172,11 +174,93 @@ describe("englishFor", () => {
     const lines = [line(0.4, 2.4), line(2.4, 6.2), line(6.2, 14)], english = [line(0.4, 3.2, "Hello. Today we're"), line(3.2, 6.4, "in front of it"), line(6.4, 9, "Pretty")];
     expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["Hello.", "Today we're in front of it", "Pretty"]);
   });
+  it("puts a long sentence under each of its lines, also behind a short one", () => {
+    const lines = [line(0, 4), line(4, 8), line(8, 9)], english = [line(0, 0.5, "Yes."), line(0.5, 8, "It's a station."), line(8, 8.6, "Right?")];
+    expect(lines.map((l) => englishFor(l, lines, english))).toEqual(["Yes. It's a station.", "It's a station.", "Right?"]);
+    expect(englishFor(line(7.5, 9), lines, english)).toBe("Right?"); // the end of the sentence before fills less than half of it
+    expect(lines.map((l) => englishFor(l, lines.slice(0, 2), [line(0, 8, "Mr. Tanaka's here.")]))).toEqual(["Mr. Tanaka's here.", "Mr. Tanaka's here.", ""]);
+  });
+  it("shows only a line's own part of a sentence that needs more than two rows", () => {
+    const lines = [line(0, 1), line(1, 2.2)], english = wholeEnglish([{ ...line(0, 2.2, "I'd like to go, but I can't."), at: Array.from({ length: 22 }, (_, i) => i / 10) }]);
+    expect(lines.map((l) => englishFor(l, lines, english, (t) => t.length < 20))).toEqual(["I'd like to go,", "but I can't."]);
+    expect(lines.map((l) => englishFor(l, lines, english, () => true))).toEqual(["I'd like to go, but I can't.", "I'd like to go, but I can't."]);
+    const pause = [...Array.from({ length: 12 }, (_, i) => i / 10), ...Array.from({ length: 10 }, (_, i) => 8 + i / 10)]; // before "but"
+    expect(englishFor(line(2, 5), [line(2, 5)], wholeEnglish([{ ...line(0, 9, "I'd like to go, but I can't."), at: pause }]), (t) => t.length < 20)).toBe("I'd like to go,"); // the nearer one
+  });
+  it("leaves out what a line shares least time with, if all of it needs more than two rows", () => {
+    const english = [line(0, 0.5, "Yes."), line(1, 6, "It's a station."), line(7, 9, "Really?")];
+    expect([30, 25, 20, 5].map((most) => englishFor(line(0, 10), [line(0, 10)], english, (t) => t.length < most))).toEqual([
+      "Yes. It's a station. Really?", "It's a station. Really?", "It's a station.", "It's a station.",
+    ]);
+  });
   it("puts [Music] under [音楽], and no sentence there", () => {
     const music = { ...line(4, 9), sound: true as const }, lines = [line(0, 4), music, line(9, 12)];
     expect(lines.map((l) => englishFor(l, lines, [line(0, 5, "Hello."), { ...line(5, 8.5, "[Music]"), sound: true }, line(8.5, 12, "Bye.")]))).toEqual(["Hello.", "[Music]", "Bye."]);
     expect(lines.map((l) => englishFor(l, lines, [line(0, 12, "Hello. Bye.")]))).toEqual(["Hello.", "", "Bye."]);
     expect(englishFor(lines[0]!, lines, [{ ...line(3, 8, "[Music]"), sound: true }])).toBe("");
+  });
+});
+
+describe("wholeEnglish", () => {
+  /** A row as parseJson3 gives it, where each letter takes 0.1 s. Some rows don't say when their words are said. */
+  const row = (start: number, text: string, timed = true): Line => ({
+    start, end: start + 3, text, ...(timed && { at: Array.from({ length: text.replace(/\s/g, "").length }, (_, i) => start + i / 10) }),
+  });
+  const texts = (...rows: Line[]) => wholeEnglish(rows).map((e) => e.text);
+  const times = (...rows: Line[]) => wholeEnglish(rows).map((e) => [e.start, e.end].map((t) => Math.round(t * 10) / 10));
+
+  it("makes whole sentences of pieces that break anywhere", () => {
+    expect(texts(row(0, "Good morning.  Today I'm walking"), row(4, "to the new station"), row(8, ".  Well"), row(10, ", it's not far!"))).toEqual([
+      "Good morning.", "Today I'm walking to the new station.", "Well, it's not far!",
+    ]);
+  });
+  it("gives each the time from its first to its last word, not to a full stop that comes later", () => {
+    expect(times(row(0, "Good morning. I'm walking"), row(4, "to the station"), row(30, "."), row(32, "Fine."))).toEqual([[0, 1], [1.2, 5.1], [32, 32.3]]);
+    expect(times(row(3, "...so I'm back."), row(9, "[music] Fine."))).toEqual([[3, 4.1], [9.7, 10]]);
+  });
+  it("spreads a piece without word times over its own time, or more if that's short for so many letters", () => {
+    expect(times({ ...row(0, "Okay.", false), end: 4 }, row(6, "Fine."))).toEqual([[0, 2.4], [6, 6.3]]);
+    expect(times(row(0, "It was here. It was gone.", false), row(10, "Fine."))).toEqual([[0, 1.6], [2, 3.6], [10, 10.3]]); // at most 0.2 s a letter
+    expect(times({ ...row(0, "It was here. It was gone.", false), end: 2 }, row(2, "Fine."))).toEqual([[0, 0.8], [1, 1.8], [2, 2.3]]);
+  });
+  it("leaves out the sounds inside a sentence, and keeps those with a row of their own", () => {
+    expect(texts(row(0, "We can go"), row(2, "[music].  Right, let's"), row(4, "[Applause and cheering] go."))).toEqual(["We can go.", "Right, let's go."]);
+    expect(texts({ ...row(0, "[Music]"), sound: true }, row(5, "Hello."))).toEqual(["[Music]", "Hello."]);
+    expect(texts(row(0, "You"), row(2, "[ __ ]!"))).toEqual(["You [ __ ]!"]); // YouTube blanks rude words, and the Japanese shows that too
+  });
+  it("knows a full stop that ends no sentence", () => {
+    expect(texts(row(0, "Mr. Tanaka runs 3.5 km. \"Stop!\" he says..."), row(5, "Really? yes."))).toEqual(["Mr. Tanaka runs 3.5 km.", "\"Stop!\"", "he says...", "Really?", "yes."]);
+  });
+  it("also cuts English without any full stop, and loses nothing", () => {
+    const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" "), out = texts(row(0, words));
+    expect(out.join(" ")).toBe(words);
+    expect(Math.max(...out.map((t) => t.length))).toBeLessThanOrEqual(500);
+    expect(Math.min(...out.map((t) => t.length))).toBeGreaterThan(240);
+  });
+  it("has nothing to do without English", () => expect(texts()).toEqual([]));
+});
+
+describe("inTwoRows", () => {
+  const long = (text: string) => ({ start: 0, end: 100, text, at: Array.from(text.replace(/\s/g, ""), (_, i) => i / 10) });
+  const parts = (text: string) => inTwoRows(long(text), (t) => t.length <= 130).map((e) => e.text);
+
+  it("lets a sentence go on in the next part, near its middle and where a new clause starts", () => {
+    for (const expected of [
+      ["There are still many places I want to see with this car and my dog, and I also want to get used to the narrow roads,", "so today, on this fine and sunny day, I thought I'd take you along to the sea."],
+      ["When the weather is as fine as today,", "you should really leave your house early in the morning and take the first train to the sea with a big lunch."], // a comma, though far from the middle
+      ["I wanted to buy a small white house near the sea,", "but the one that I liked best was sold on the very same day, to a man who has never even set foot in the garden."], // but, though another comma is nearer
+      ["Yes, but the house that I liked best was sold on the very same day to a man who", "has never even once set foot in the wild garden behind it and who lives abroad."], // never right behind the first word
+    ]) expect(parts(expected.join(" "))).toEqual(expected);
+  });
+  it("gives each part its own time", () => {
+    expect(inTwoRows(long("One, two."), (t) => t.length < 5)).toEqual([
+      { start: 0, end: 0.3, text: "One,", at: [0, 0.1, 0.2, 0.3] }, { start: 0.4, end: 0.7, text: "two.", at: [0.4, 0.5, 0.6, 0.7] },
+    ]);
+  });
+  it("leaves alone what fits, a single endless word, and a creator's caption, which has no word times", () => {
+    expect(parts("It fits.")).toEqual(["It fits."]);
+    expect(parts("w".repeat(200))).toEqual(["w".repeat(200)]);
+    expect(inTwoRows({ start: 0, end: 9, text: "One, two." }, () => false)).toHaveLength(1);
   });
 });
 
