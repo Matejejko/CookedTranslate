@@ -1,6 +1,6 @@
 # Putting CookedTranslate in the Chrome Web Store
 
-**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.3.1.
+**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.3.2.
 
 For the first version, which only people with the link can install. Google changes this form now and then: if a field has another name, go by its meaning. Texts in grey boxes are ready to paste.
 

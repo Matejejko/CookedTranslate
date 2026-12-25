@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.3.1. Version 0.3.0 runs on real YouTube; 0.3.1 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
+**Status:** version 0.3.2. Version 0.3.1 runs on real YouTube; 0.3.2 is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -16,7 +16,7 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 4. Try it:
    - Words above your level show their reading above and a short meaning below, also words without kanji. An easier word shows only its reading, if it has a harder kanji.
    - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on other words too. For a name, the window shows how it's read.
-   - Each line is one sentence, or a part of a long one, and shows when it's said. In automatic subtitles, music, applause and laughter ([音楽], [拍手], [笑い]) get a line of their own.
+   - Each line is one sentence, or a part of a long one, and shows when it's said. In automatic subtitles, music, applause and laughter ([音楽], [拍手], [笑い]) get a line of their own, for 5 seconds at most.
    - Point at the subtitles, or pause, to see YouTube's English line.
    - `s` plays the sentence again, and so does ↺ next to the subtitles while you point at them. `a` goes one sentence back, `d` one forward.
    - The subtitles rest at the bottom and glide up while YouTube shows its controls. Drag them up or down, on a word or beside it. They stay there in every video.
@@ -30,6 +30,27 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 - Does a line show a sentence before it's said, or end at a strange place? Send the sentence. Press F12 and open **Console** too: the line that starts with `[CookedTranslate] captured ja captions` says whether YouTube told us when each word is spoken.
 - Does the line stay calm? Nothing should jump when the next line comes, and a gap between two words is only right where two long meanings stand side by side.
 - Subtitles that don't start within 10 seconds: press F12, open **Console** and copy the line that starts with `[CookedTranslate] Japanese subtitles not started`.
+- Strange English? Send the video's subtitle files, as below.
+
+**Save a video's subtitle files.** Claude can't open YouTube, so this is how it gets to see what YouTube sends. Play the video with its Japanese subtitles, press F12, open **Console** and paste this. Chrome may want you to type `allow pasting` first. It saves `captions.json`, which holds the video's id, its Japanese and English subtitles, and whether your browser has a translator of its own.
+```js
+(async () => {
+  const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.includes("/api/timedtext"));
+  performance.setResourceTimingBufferSize(9999);
+  if (!urls.length) return "Nothing yet: open another video, come back to this one, and paste it again.";
+  const files = await Promise.all([...new Set(urls)].map(async (u) => {
+    const p = new URL(u).searchParams;
+    return { v: p.get("v"), track: [p.get("kind"), p.get("lang"), p.get("tlang")].filter(Boolean).join("-"), text: await (await fetch(u)).text() };
+  }));
+  const tracks = movie_player.getPlayerResponse().captions?.playerCaptionsTracklistRenderer.captionTracks?.map((t) => t.vssId);
+  const translator = "Translator" in self ? await Translator.availability({ sourceLanguage: "ja", targetLanguage: "en" }) : "none";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ files, tracks, translator })]));
+  a.download = "captions.json";
+  a.click();
+  return "Saved captions.json with " + files.map((f) => f.track).join(", ");
+})();
+```
 
 ## Repo
 - `extension/`: the Chrome extension (TypeScript; `npm test`, `npm run check`, `npm run build`, `npm run e2e`, `npm run zip`)
