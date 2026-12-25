@@ -5,6 +5,7 @@ export interface Line {
   end: number;
   text: string;
   at?: number[]; // when each letter is said, spaces not counted. Only automatic captions know it.
+  begins?: number[]; // when each sentence that starts in this line does, in automatic captions
   sound?: true; // [音楽] or [拍手] in automatic captions: it has a row of its own, and nobody says it
 }
 
@@ -30,37 +31,54 @@ export const trackAt = (address: string): string => {
   return ["v", "lang", "kind", "name"].map((key) => p.get(key) ?? "").join(" ");
 };
 
+/** When each letter is said, in a text that starts and ends then. A letter takes 0.2 s at most: what's left is a pause. */
+function spread(text: string, from: number, to: number, most = 0.2): number[] {
+  const n = letters(text), each = Math.min(most, Math.max(0, to - from) / n);
+  return Array.from({ length: n }, (_, j) => from + j * each);
+}
+
+const SOUND = /^\[[^\]]*\]$/;
+
+/**
+ * Some automatic captions have no word times, and two lines in a row, broken anywhere: "…今日なん\nですけど…". Each line gets a
+ * row of its own. YouTube does say when the second one starts: that's when the row before goes. And if nobody speaks, a row
+ * goes 3 s after its last word started, or 2 s after [音楽] did.
+ */
+function lineByLine(row: Line, i: number, rows: Line[]): Line[] {
+  const { start, end } = row, next = rows[i + 1]?.start ?? Infinity, pause = end < next;
+  if (row.at || SOUND.test(row.text)) return [row];
+  const text = row.text.replace(/(\[[^\]]*\])([。、]+)/g, "$2$1"); // 着きます[音楽]。
+  const [a = "", b = ""] = text.split(/\n(.*)/s), sound = pause && SOUND.test(b), known = sound ? end - 2.02 : rows[i - 1]?.end ?? 0;
+  const said = pause ? Math.min(next, Math.max(end - (sound ? 2 : 2.5), start + 0.13 * letters(text))) : next; // at least 0.13 s a letter: a long text can have one single time
+  const second = !b ? said : known > start && known < said ? known : start + ((said - start) * letters(a)) / letters(text);
+  const last = { start: b ? second : start, end: Math.max(end, said), text: b || a };
+  return [...(b ? [{ start, end: second, text: a, at: spread(a, start, second) }] : []), { ...last, at: spread(last.text, last.start, said, pause ? Infinity : 0.2) }];
+}
+
 /**
  * YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON.
  * Automatic rows roll up: one still shows while the next is spoken, so here it ends there. Music that lasts comes as many rows.
  */
 export function parseJson3(json: string, auto = false): Line[] {
   const events: Json3Event[] = JSON.parse(json).events ?? [];
-  const lines: Line[] = [];
-  for (const ev of events) {
+  const rows = events.map((ev): Line => {
     // Styled captions are padded with characters that nobody sees, and one inside a word would cut it in two.
     const segs = (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? "").replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, ""), from: ((ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0)) / 1000 }));
-    const text = segs.map((s) => s.text).join("").replace(/\n/g, " ").trim();
-    if (!text) continue;
-    const start = (ev.tStartMs ?? 0) / 1000, end = start + (ev.dDurationMs ?? 0) / 1000, before = lines.at(-1);
+    const start = (ev.tStartMs ?? 0) / 1000, end = start + (ev.dDurationMs ?? 0) / 1000;
+    const at = segs.some((s) => s.from > start) && segs.flatMap(({ text, from }, i) => spread(text, from, segs[i + 1]?.from ?? end));
+    return { start, end, text: segs.map((s) => s.text).join("").trim(), ...(at && { at }) };
+  }).filter((row) => row.text);
+  const lines: Line[] = [];
+  for (const row of auto ? rows.flatMap(lineByLine) : rows) {
+    const { start, end } = row, text = row.text.replace(/\n/g, " "), before = lines.at(-1);
     if (auto && before) before.end = Math.min(before.end, start);
-    if (auto && /^\[[^\]]*\]$/.test(text)) {
+    if (auto && SOUND.test(text)) {
       if (before?.sound && before.text === text && start - before.end < 1.5) before.end = end;
       else lines.push({ start, end, text, sound: true });
-      continue;
-    }
-    if (!auto && before?.start === start) { // two speakers at once, in two captions
+    } else if (!auto && before?.start === start) { // two speakers at once, in two captions
       if (before.text !== text) before.text += ` ${text}`;
       before.end = Math.max(before.end, end);
-      continue;
-    }
-    lines.push({ start, end, text });
-    if (!segs.some((s) => s.from > start)) continue;
-    // Only a word's start is known. Its letters take up to 0.2 s each; what's left until the next word is a pause.
-    lines.at(-1)!.at = segs.flatMap(({ text, from }, i) => {
-      const n = letters(text), each = Math.min(0.2, Math.max(0, (segs[i + 1]?.from ?? end) - from) / n);
-      return Array.from({ length: n }, (_, j) => from + j * each);
-    });
+    } else lines.push({ ...row, text });
   }
   return lines;
 }
@@ -72,8 +90,8 @@ export function currentLine<T extends Line>(lines: T[], t: number): T | undefine
   return hit;
 }
 
-/** The space behind a sentence, but not behind "Mr." */
-const SENTENCE_END = /(?<=[.!?…]["”')]*)(?<!\b(?:Mrs?|Ms|Dr|vs)\.)\s+/;
+/** The space behind a sentence, but not behind "Mr.", nor in "The card is... yeah." */
+const SENTENCE_END = /(?<=[.!?…]["”')]*)(?<!\b(?:Mrs?|Ms|Dr|vs)\.)(?!(?<=\.\.|…)\s+[a-z])\s+/;
 
 /**
  * YouTube's English for automatic captions -> whole sentences, with the time of each letter. It's good English, but it comes
@@ -82,14 +100,12 @@ const SENTENCE_END = /(?<=[.!?…]["”')]*)(?<!\b(?:Mrs?|Ms|Dr|vs)\.)\s+/;
 export function wholeEnglish(rows: Line[]): Line[] {
   const at: number[] = [];
   let all = "", n = 0;
-  rows.forEach((row, i) => {
-    // Seconds per letter in a row without word times: over its own time, or more if that's short for so many letters.
-    const count = letters(row.text), each = Math.max((row.end - row.start) / count, Math.min(0.2, ((rows[i + 1]?.start ?? row.end) - row.start) / count));
+  rows.forEach((row) => {
     const text = row.text.replace(/\[[^\]_]*\]/g, (sound) => "\0".repeat(letters(sound))); // [__] stays: a word that YouTube blanks
     text.replace(/\s/g, "").split("").forEach((c, j) => {
       if (c === "\0") return;
       const mark = /[.,!?…;:)]/.test(c) && at.length; // can come much later than its word, but nobody says it
-      at.push(mark ? at.at(-1)! : row.at?.[j] ?? row.start + j * each);
+      at.push(mark ? at.at(-1)! : row.at?.[j] ?? row.start);
     });
     all += ` ${text.replaceAll("\0", " ")}`;
   });
@@ -117,23 +133,53 @@ export function inTwoRows(e: Line, fits: (text: string) => boolean): Line[] {
 }
 
 /**
- * The English for one of the Japanese lines. YouTube translates whole captions, or automatic rows at places of their own.
- * Has one of them as many sentences as there are Japanese lines meanwhile, then each line gets its own. Else it all goes to
- * the line that is said in the middle of it and to those it fills more than half of, and a line without any shows what it
- * shares most time with. If all of it needs more than two rows, what it shares least time with is left out. [Music] only ever
- * belongs to [音楽].
+ * The English sentences of each Japanese one, from when they start. YouTube translates each by itself, so both lists run in the
+ * same order, but an English one often starts too early. A pair costs the seconds between its two starts, a sentence that stays
+ * alone costs 3. Such an English one goes to the Japanese before it, and a Japanese one gets the English before it.
+ */
+function pairs(jp: number[], en: Line[]): Line[][] {
+  const alone = 3, cost = Array.from({ length: jp.length + 1 }, (_, i) => Array.from({ length: en.length + 1 }, (_, j) => alone * (i + j)));
+  const pair = (i: number, j: number) => cost[i - 1]![j - 1]! + Math.abs(jp[i - 1]! - en[j - 1]!.start);
+  for (let i = 1; i <= jp.length; i++) for (let j = 1; j <= en.length; j++) cost[i]![j] = Math.min(pair(i, j), cost[i - 1]![j]! + alone, cost[i]![j - 1]! + alone);
+  const out: Line[][] = jp.map(() => []);
+  for (let i = jp.length, j = en.length; i && j; ) {
+    if (cost[i]![j] === pair(i, j)) out[--i]!.push(en[--j]!);
+    else if (cost[i]![j] === cost[i]![j - 1]! + alone) out[i - 1]!.push(en[--j]!);
+    else out[--i]!.push(en[j - 1]!);
+  }
+  return out;
+}
+
+/**
+ * The English for one of the Japanese lines: in automatic captions that of each sentence in it, and under a creator's captions,
+ * which are translated one by one, all that's said meanwhile. Has such a caption as many sentences as there are Japanese lines
+ * meanwhile, then each line gets its own. Else English goes to the line that is said in the middle of it and to those it fills
+ * more than half of, and a line without any shows what it shares most time with. If all of it needs more than two rows, what it
+ * shares least time with is left out. [Music] only ever belongs to [音楽].
  */
 export function englishFor(line: Line, lines: Line[], english: Line[], fits = (_text: string) => true): string {
   const shared = (e: Line, l = line) => (e.sound === l.sound ? Math.min(e.end, l.end) - Math.max(e.start, l.start) : 0); // seconds
-  const near = english.filter((e) => shared(e) > 0).flatMap((e) => inTwoRows(e, fits)).sort((a, b) => a.start - b.start);
-  const own = near.flatMap((e) => {
-    const parts = lines.filter((l) => shared(e, l) > 0), says = e.text.split(SENTENCE_END), middle = (e.start + e.end) / 2;
-    if (says.length > 1 && says.length === parts.length) return { ...e, text: says[parts.indexOf(line)]! };
-    return (line.start <= middle && middle < line.end) || shared(e) > (line.end - line.start) / 2 ? e : [];
+  let says = [english.filter((e) => shared(e) > 0)];
+  if (line.begins) {
+    const near = (l: Line) => !l.sound && Math.abs(l.start - line.start) < 60;
+    const jp = lines.filter(near).flatMap((l) => l.begins ?? []).slice(0, 300); // a video has about 30. A broken file can have thousands, and pairs() takes its time squared.
+    // the sentences that begin in the line, and the one that goes on from the line before
+    const inside = pairs(jp, english.filter(near)).filter((_, i) => line.begins!.includes(jp[i]!) || (jp[i]! < line.start && !(jp[i + 1]! <= line.start)));
+    const told = new Set<Line>(); // two of them can have the same English
+    if (inside.length) says = inside.map((es) => es.filter((e) => !told.has(e) && told.add(e)));
+  }
+  const own = says.flatMap((es) => {
+    const all = es.flatMap((e) => inTwoRows(e, fits)).sort((a, b) => a.start - b.start);
+    const hit = all.flatMap((e) => {
+      const parts = lines.filter((l) => shared(e, l) > 0), texts = e.text.split(SENTENCE_END), middle = (e.start + e.end) / 2;
+      if (texts.length > 1 && texts.length === parts.length) return { ...e, text: texts[parts.indexOf(line)]! };
+      return (line.start <= middle && middle < line.end) || shared(e) > (line.end - line.start) / 2 ? e : [];
+    });
+    return hit.length ? hit : all.sort((a, b) => shared(b) - shared(a)).slice(0, 1);
   });
   const text = () => own.map((e) => e.text).join(" ");
   while (own.length > 1 && !fits(text())) own.splice(own.indexOf(own.reduce((a, b) => (shared(b) < shared(a) ? b : a))), 1);
-  return own.length ? text() : near.sort((a, b) => shared(b) - shared(a))[0]?.text ?? "";
+  return text();
 }
 
 /** Where to go to hear the sentence at time t again (0), the one before it (-1) or the next (1). In a pause or music it's the last one said. */
@@ -512,7 +558,7 @@ const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
 export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[]): (Line & { words: Word[] })[] {
   type Part = [from: number, to: number]; // of the tokens
   const out: (Line & { words: Word[] })[] = [];
-  let text = "", at: number[] = [];
+  let text = "", at: number[] = [], within = false; // whether the text starts within a sentence
   tokenize = withEmoji(tokenize);
 
   /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
@@ -553,6 +599,7 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
       for (let x = part[0] + 1; x < part[1]; x++) if (place(part, x) > best) [best, i] = [place(part, x), x];
       return i ? [...halves([part[0], i]), ...halves([i, part[1]])] : [part];
     };
+    const starts = parts.map(([from]) => from).filter((i) => i || !within);
     if (auto) parts = parts.flatMap(halves);
 
     // What would be on screen for less than a second goes with the next one, or at the end with the one before.
@@ -562,12 +609,13 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
       if (last && (time(from) - time(last[0]) < 1 || (to === k.length && end - time(from) < 1))) last[1] = to;
       else long.push([from, to]);
     }
-    const rest = more && long.length > 1 ? long.pop()![0] : k.length;
+    const rest = more && long.length > 1 ? long.pop()![0] : k.length, ms = (i: number) => Math.round(time(i) * 1000) / 1000;
     for (const [from, to] of long) {
       const words = toWords(k.slice(from, to).filter((t, i, all) => t.surface_form.trim() || (i > 0 && i < all.length - 1)));
-      out.push({ start: Math.round(time(from) * 1000) / 1000, end: to < k.length ? at[pos[to]! - 1]! + 0.3 : end, text: words.map((w) => w.s).join(""), words });
+      const line = { start: ms(from), end: to < k.length ? at[pos[to]! - 1]! + 0.3 : end, text: words.map((w) => w.s).join(""), words };
+      out.push(auto ? { ...line, begins: starts.filter((i) => from <= i && i < to).map(ms) } : line);
     }
-    [text, at] = [k.slice(rest).map((t) => t.surface_form).join(""), at.slice(pos[rest])];
+    [text, at, within] = [k.slice(rest).map((t) => t.surface_form).join(""), at.slice(pos[rest]), rest < k.length && !starts.includes(rest)];
   };
 
   const spoken = lines.filter((l) => !l.sound);
