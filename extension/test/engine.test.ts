@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
-  currentLine,
   englishFor,
   findEntries,
   furigana,
@@ -10,6 +9,7 @@ import {
   inTwoRows,
   jumpTo,
   kanjiLevels,
+  linesAt,
   needsHelp,
   parseJson3,
   SAMPLES,
@@ -105,20 +105,36 @@ describe("parseJson3", () => {
   });
 });
 
-describe("currentLine", () => {
-  const lines = [
-    { start: 0, end: 4, text: "a" },
-    { start: 2, end: 6, text: "b" }, // overlaps a, like rolling auto-captions
-    { start: 8, end: 9, text: "c" },
-  ];
-  it("picks the latest-starting line that covers t", () => {
-    expect(currentLine(lines, 1)?.text).toBe("a");
-    expect(currentLine(lines, 3)?.text).toBe("b");
-    expect(currentLine(lines, 8)?.text).toBe("c");
+describe("linesAt", () => {
+  const line = (start: number, end: number, text: string): Line => ({ start, end, text, ...(text.startsWith("[") && { sound: true }) });
+  /** What stands there at these times, one after the other. */
+  const at = (lines: Line[], ...times: number[]) => {
+    let there: Line[] = [];
+    return times.map((t) => (there = linesAt(lines, t, there)).map((l) => l.text).join(" "));
+  };
+
+  it("keeps a line for a second when the next one starts. The newest comes first", () => {
+    expect(at([line(0, 4, "a"), line(4, 8, "b")], 3.9, 4, 4.9, 5, 8)).toEqual(["a", "b a", "b a", "b", ""]);
+    expect(at([line(0, 4.2, "a"), line(4, 8, "b")], 3.9, 4.1, 5.1, 5.2)).toEqual(["a", "b a", "b a", "b"]); // automatic lines overlap a little
   });
-  it("returns nothing in a gap and at a line's end", () => {
-    expect(currentLine(lines, 7)).toBeUndefined();
-    expect(currentLine(lines, 9)).toBeUndefined();
+  it("lets a line go before a pause, and doesn't bring it back", () => {
+    expect(at([line(0, 4, "a"), line(4.5, 8, "b")], 3.9, 4, 4.5, 4.9)).toEqual(["a", "", "b", "b"]);
+  });
+  it("doesn't bring the line before back when a sentence is heard again", () => {
+    expect(at([line(0, 4.3, "a"), line(4, 8, "b")], 3.9, 4.2, 6, 4, 4.2, 4.5)).toEqual(["a", "b a", "b", "b", "b", "b"]);
+    expect(at([line(0, 6, "a"), line(2, 8, "b")], 7.5, 2)).toEqual(["b", "b a"]); // but someone who speaks at the same time
+  });
+  it("shows two captions at once until each one ends", () => {
+    expect(at([line(0, 6, "a"), line(2, 8, "b")], 1, 2, 5.9, 6.9, 7)).toEqual(["a", "b a", "b a", "b a", "b"]);
+    expect(at([line(0, 9, "a"), line(2, 4, "b")], 3, 4.5)).toEqual(["b a", "a"]); // b would have to change places with a
+  });
+  it("shows two at most", () => {
+    expect(at([line(0, 9, "a"), line(1, 9, "b"), line(2, 9, "c")], 3)).toEqual(["c b"]);
+    expect(at([line(0, 1, "a"), line(1, 1.5, "b"), line(1.5, 9, "c")], 0.5, 1.2, 1.7)).toEqual(["a", "b a", "c b"]);
+    expect(at([line(0, 9, "a"), line(1, 3, "b"), line(3, 5, "c")], 0.5, 2, 3.5, 4.5)).toEqual(["a", "b a", "c a", "c a"]); // a is still said, b is over
+  });
+  it("keeps no sound: nobody reads music twice", () => {
+    expect(at([line(0, 4, "[音楽]"), line(4, 8, "b"), line(8, 9, "[拍手]")], 3.9, 4.5, 8.5)).toEqual(["[音楽]", "b", "[拍手] b"]);
   });
 });
 

@@ -5,11 +5,11 @@
 import jlpt from "../data/jlpt-kanji.json";
 import {
   canLookUp,
-  currentLine,
   englishFor,
   furigana,
   jumpTo,
   kanjiLevels,
+  linesAt,
   needsHelp,
   parseJson3,
   shortMeaning,
@@ -201,7 +201,7 @@ function spread(line: HTMLElement): void {
   for (const w of words) w.style.margin = "";
   const at = (e: Element) => e.getBoundingClientRect(), side = parseFloat(getComputedStyle(line).paddingLeft);
   // Measured from the text in the word's row, not from the box: that one also grows with the English line.
-  const row = (w: Element) => [...line.firstElementChild!.getClientRects()].find((r) => r.top >= at(w).top && r.bottom <= at(w).bottom) ?? at(line);
+  const row = (w: Element) => [...w.closest(".ct-jp > span")!.getClientRects()].find((r) => r.top >= at(w).top && r.bottom <= at(w).bottom) ?? at(line);
   const beside = (i: number) => !!words[i - 1] && !!words[i] && Math.abs(at(words[i - 1]!).top - at(words[i]!).top) < 9; // in the same row
   means.forEach((m, i) => {
     const from = beside(i) ? at(means[i - 1]!).right : row(words[i]!).left - side;
@@ -223,7 +223,8 @@ function fits(text: string): boolean {
 
 let ui: ReturnType<typeof makeOverlay> | undefined;
 let now: { video: HTMLVideoElement; lines: JpLine[] } | undefined; // what plays, as long as our line shows
-let drawn = ""; // which line is on screen, with which version of the words and marks
+let there: JpLine[] = []; // the lines on screen
+let drawn = ""; // …with which version of the words and marks
 let translated: Line[] | undefined; // the English its translation was taken from
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: HTMLElement | undefined; // the word whose popup is open
@@ -407,26 +408,35 @@ function frame(): void {
   if (idle && !used(ui.menu)) ui.menu.open = false;
 
   const t = video.currentTime;
-  const line = currentLine(lines, t);
-  const key = `${track}|${line?.start}|${version}|${!!line?.units}`;
+  const [line, old] = (there = linesAt(lines, t, there));
+  const only = `${track}|${line?.start}|${version}|${!!line?.units}|`, key = `${only}${old?.start}|${!!old?.units}`;
   if (key !== drawn || en.get(track) !== translated) { // it can come later than the line
     translated = en.get(track);
     ui.box.style.setProperty("--z", String(prefs.scale));
     ui.english.textContent = line ? englishFor(line, lines, translated ?? [], fits) : "";
   }
   if (key !== drawn) {
-    const text = el("span", "", ...(line ? lineNodes(line) : []));
-    ui.line.replaceChildren(...(line ? [text] : []));
-    if (!drawn.startsWith(`${track}|${line?.start}|`)) text.animate({ opacity: [0, 1] }, 100); // another line, not the same one again with its meanings
+    const was = (l?: Line) => drawn.startsWith(`${track}|${l?.start}|`); // the newest one until now
+    const another = !was(line), rises = old && was(old); // or it's the same one again, with its meanings
+    if (!old && drawn.startsWith(only)) { // just the old one goes: someone may be clicking on the other
+      while (ui.line.childNodes.length > 1) ui.line.firstChild!.remove();
+    } else {
+      const [text, above] = [line, old].map((l) => l && el("span", l.end > t ? "" : "ct-old", ...lineNodes(l)));
+      ui.line.replaceChildren(...(above ? [above, el("br", "")] : []), ...(text ? [text] : []));
+    }
     drawn = key;
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);
     place(ui.box);
     spread(ui.line);
+    if (another) ui.line.lastElementChild?.animate({ opacity: [0, 1] }, 100);
+    if (rises && !matchMedia("(prefers-reduced-motion: reduce)").matches) ui.line.firstElementChild!.animate({ top: ["1lh", "0"] }, 150); // from where it was
     show({ ...prefs, ...(answered && { level: me.level }) });
     look(line);
+    look(old); // new here after a jump
     look(lines.find((l) => l.start > (line?.start ?? t)));
   }
+  ui.line.firstElementChild?.classList.toggle("ct-old", !!old && t >= old.end); // two speakers at once are both bright
   if (picked && (!video.paused || !picked.isConnected)) closePopup(); // not connected: redrawn, for another line, setting or mark
   if (!picked) {
     const want = !line ? "" : !connected() ? "refresh" : loaded && !answered && line.units ? "level" : "";

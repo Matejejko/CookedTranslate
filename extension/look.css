@@ -49,6 +49,9 @@
   font-size: var(--jp); line-height: calc(1.8em + var(--m) * 1.3); text-align: center; } /* always room for reading and meaning */
 #ct-box.ct-bare .ct-jp { --m: max(7px, 0.3em); } /* without meanings: just enough that a reading doesn't move the line */
 #ct-box .ct-jp:empty { display: none; }
+/* The line before stays for a second above the new one. */
+#ct-box .ct-jp > span { position: relative; transition: opacity 0.2s; }
+#ct-box .ct-jp > .ct-old { opacity: 0.6; }
 #ct-box rt { font-size: max(9px, 0.5em); line-height: 1; color: var(--reading); }
 #ct-box .ct-word { all: unset; cursor: pointer; border-radius: 3px; }
 #ct-box .ct-word:hover { background: rgb(249 115 22 / 0.28); }

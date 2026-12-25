@@ -83,11 +83,16 @@ export function parseJson3(json: string, auto = false): Line[] {
   return lines;
 }
 
-/** The line on screen at time t: the latest-starting line that covers t (auto-caption lines overlap). */
-export function currentLine<T extends Line>(lines: T[], t: number): T | undefined {
-  let hit: T | undefined;
-  for (const l of lines) if (l.start <= t && t < l.end && (!hit || l.start >= hit.start)) hit = l;
-  return hit;
+/**
+ * The lines on screen at time t, the newest first and two at most: what's said now, and for a second more the line that stood
+ * there when it began. Else a short line goes before anyone has read it, and a line that starts too early hides the last word
+ * before it. A jump doesn't bring back the line before, only one that's still said: automatic lines overlap by up to 0.3 s.
+ */
+export function linesAt<T extends Line>(lines: T[], t: number, there: T[]): T[] {
+  const line = lines.filter((l) => l.start <= t && t < l.end).at(-1);
+  if (!line) return [];
+  const old = lines.slice(0, lines.indexOf(line)).filter((l) => l.end - t > (there.includes(l) && !l.sound ? -1 : 0.5)).sort((a, b) => a.end - b.end).at(-1);
+  return old ? [line, old] : [line];
 }
 
 /** The space behind a sentence, but not behind "Mr.", nor in "The card is... yeah." */
