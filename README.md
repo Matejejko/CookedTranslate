@@ -2,7 +2,7 @@
 
 Japanese subtitles that level up with you. It's a Chrome extension for learning Japanese from YouTube. Only the words above your level show their reading and an English meaning, without a click, while the video plays. When you mark a word as known, its help disappears.
 
-**Status:** version 0.3.4. Version 0.3.1 runs on real YouTube; what came after it is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
+**Status:** version 0.3.5. Version 0.3.4 runs on real YouTube; what came after it is checked on a fake YouTube page and waits for the same test. It gets refined before anyone else sees it, so the store, the testers and the paid part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and nothing to pay for.
 
 ## Try the dev build (5 minutes)
 You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
@@ -16,7 +16,7 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 4. Try it:
    - Words above your level show their reading above and a short meaning below, also words without kanji. An easier word shows only its reading, if it has a harder kanji.
    - Click a word. The video pauses and shows its dictionary entry. **I know this word** hides its help from now on (in every conjugation) and plays on. **Help me with this word** brings it back, and works on other words too. For a name, the window shows how it's read.
-   - Each line is one sentence, or a part of a long one, and shows when it's said. In automatic subtitles, music, applause and laughter ([音楽], [拍手], [笑い]) get a line of their own, for 5 seconds at most.
+   - Each line is one sentence, or a part of a long one, and shows when it's said. The line before stays above it for a second, paler, so you can finish reading, and you can still click its words. In automatic subtitles, music, applause and laughter ([音楽], [拍手], [笑い]) get a line of their own, for 5 seconds at most.
    - Point at the subtitles, or pause, to see YouTube's English line.
    - `s` plays the sentence again, and so does ↺ next to the subtitles while you point at them. `a` goes one sentence back, `d` one forward.
    - The subtitles rest at the bottom and glide up while YouTube shows its controls. Drag them up or down, on a word or beside it. They stay there in every video.
@@ -28,7 +28,8 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 - Which words show a wrong reading or meaning? Send each one with its sentence. This matters most.
 - Which words got help although you know them, and which didn't although you needed it? Which level did you choose?
 - Does a line come too early or too late, or end at a strange place? Send the sentence, the video and the minute. Press F12 and open **Console** too: the line that starts with `[CookedTranslate] captured ja captions` says whether YouTube told us when each word is spoken.
-- Does the line stay calm? Nothing should jump when the next line comes, and a gap between two words is only right where two long meanings stand side by side.
+- Is a word missing that you clearly heard? Send it with the video and the minute. Automatic subtitles leave words out, above all when two people speak at once. What YouTube didn't write down can't be shown.
+- Does the line stay calm? When the next line comes, the one before glides up and nothing else should move. Can you finish reading it? A gap between two words is only right where two long meanings stand side by side.
 - Subtitles that don't start within 10 seconds: press F12, open **Console** and copy the line that starts with `[CookedTranslate] Japanese subtitles not started`.
 - Strange English? Send the video's subtitle files, as below.
 

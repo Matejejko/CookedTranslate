@@ -15,6 +15,7 @@ const japanese = json3([
   [46, 50, "原因が判\n明する"],
   [50, 57, "雨が降っています。傘を持って行きましょう。"],
   [57, 59, "田中さんとジョンさんです"],
+  [58, 60, "こんにちは"], // someone else, at the same time
 ]);
 const english = json3([
   [0, 5, "Yesterday I went"],
@@ -115,8 +116,8 @@ async function soon(what, get, want) {
   check(got === want, what, got);
 }
 
-/** Plays an automatic video from its start, four times as fast, and compares what stands there: [seconds, line, English]. */
-async function plays(p, expected) {
+/** Plays an automatic video from its start, four times as fast, and compares what stands there: [seconds, line, English]. Nothing stands above the lines named in alone. */
+async function plays(p, expected, alone) {
   await p.evaluate(() => { const video = document.querySelector("video"); video.pause(); video.currentTime = 0; });
   await soon("nothing stands there before the first word", () => p.locator("#ct-box .ct-jp").textContent(), "");
   await p.evaluate((last) => {
@@ -124,18 +125,21 @@ async function plays(p, expected) {
     [video.currentTime, video.playbackRate, window.seen, window.done] = [0, 4, [], false];
     video.play();
     const look = () => {
-      const now = [line.textContent, english.textContent];
-      if (now.join() !== seen.at(-1)?.slice(1).join()) seen.push([video.currentTime, ...now]);
-      if (video.currentTime < last + 1) requestAnimationFrame(look);
+      const [now = "", old = ""] = [...line.children].filter((e) => e.matches("span")).map((e) => e.textContent).reverse();
+      if ([now, english.textContent, old].join() !== seen.at(-1)?.slice(1).join()) seen.push([video.currentTime, now, english.textContent, old]);
+      if (video.currentTime < last + 2) requestAnimationFrame(look);
       else [video.playbackRate, window.done] = [1, true];
     };
     look();
   }, expected.at(-1)[0]);
   await p.waitForFunction(() => window.done, undefined, { timeout: 15000 });
-  const seen = (await p.evaluate(() => window.seen)).filter(([, jp]) => jp);
+  const all = await p.evaluate(() => window.seen), seen = all.filter(([, jp], i) => jp && jp !== all[i - 1]?.[1]);
   check(seen.map(([, jp]) => jp).join() === expected.map(([, jp]) => jp).join(), "each automatic line is one sentence or a sound, and a cut word is whole", seen);
   check(seen.every(([t], i) => t >= expected[i]?.[0] && t < expected[i][0] + 0.2), "…and comes with its first word, never before", seen);
   check(seen.map(([, , en]) => en).join() === expected.map(([, , en]) => en).join(), "…with the whole English sentence that belongs to it", seen);
+  check(seen.map(([, , , old]) => old).join() === expected.map((_, i) => (alone.includes(i) ? "" : expected[i - 1][1])).join(), "the line before stays above it, but not after a pause or a sound", seen);
+  const stays = all.flatMap(([t, , , old], i) => (old ? all[i + 1][0] - t : [])); // until something changes
+  check(stays.length && stays.every((s) => s > 0.9 && s < 2), "…for a second", stays);
 }
 
 /** The extension's service worker, and what is stored. */
@@ -251,13 +255,21 @@ async function oneVideo(context, shots) {
   // Its size follows the player and the setting, and nothing overlaps, even with help on every word
   const resize = (width) => p.evaluate((w) => { document.getElementById("movie_player").style.width = w && `${w}px`; }, width);
   const sizes = [];
+  let before;
   for (const [width, size] of [[640, 1], [854, 1], [1280, 1], [1920, 1], [640, 0.8], [640, 1.25], [1280, 1.25], [1280, 0.8]]) {
     await resize(width);
     await save({ scale: size });
     await p.waitForFunction((z) => document.getElementById("ct-box").style.getPropertyValue("--z") === z, String(size));
     sizes.push(await fontSize());
-    for (const [t, name, pick] of [[7, "short", "見"], [13, "long", "友"], [21, "laundry", "洗濯物"], [42, "one-word", "夜"]]) {
+    for (const [t, name, pick, rows = 1] of [[7, "short", "見"], [13, "long", "友"], [21, "laundry", "洗濯物"], [39, "sleepy", "ぐっすり"], [40.2, "second", "夜", 2], [42, "one-word", "夜"]]) {
       await seek(t, pick);
+      await p.waitForFunction((n) => { // and none of them moves
+        const jp = document.querySelector("#ct-box .ct-jp");
+        return jp.querySelectorAll(":scope > span").length === n && !jp.getAnimations({ subtree: true }).length;
+      }, rows);
+      const box = Object.values(await p.locator("#ct-box .ct-jp > span").last().boundingBox());
+      if (name === "one-word") check(same(box, before), `the line doesn't move when the one above it goes, at ${width} px, size ${size}`, [before, box]);
+      before = box;
       const hits = await overlaps(line);
       check(!hits.length, `nothing overlaps at ${width} px, size ${size}, ${name} line`, hits);
       if (shots) {
@@ -419,7 +431,7 @@ async function oneVideo(context, shots) {
 async function moreVideos(context) {
   const { worker, save } = await storage(context);
   await save({ level: 5 });
-  const { p, line, popup, word, play, seek, until, above, fontSize } = await open(context);
+  const { p, line, popup, word, play, pause, seek, until, above, fontSize } = await open(context);
   await p.evaluate(() => endAd());
   await play();
   await until("no question when the level is known", () => document.querySelector("#ct-box .ct-mean") && document.querySelector("#ct-box .ct-pop").hidden);
@@ -431,8 +443,8 @@ async function moreVideos(context) {
     window.late = [];
     let before = "";
     const look = () => {
-      const now = document.querySelector("#ct-box .ct-jp");
-      if (now.textContent !== before) late.push([(before = now.textContent), now.querySelectorAll(".ct-word").length, now.getAnimations({ subtree: true }).length]);
+      const now = document.querySelector("#ct-box .ct-jp").lastChild, top = (e) => e.getBoundingClientRect().top;
+      if (now && now.textContent !== before) late.push([(before = now.textContent), now.querySelectorAll(".ct-word").length, now.getAnimations().length, Math.round(top(now) - top(now.parentNode.firstChild))]);
       requestAnimationFrame(look);
     };
     look();
@@ -440,10 +452,38 @@ async function moreVideos(context) {
   await until("the next line comes", () => document.querySelector("#ct-box .ct-jp").textContent.includes("待"));
   const late = await p.evaluate(() => window.late);
   check(late.length === 2 && late[1][1] > 0, "…with its words from the start", late);
-  check(late[1]?.[2] === 1, "…and fades in", late);
+  check(late[1]?.[2] === 1 && late[1][3] < 40, "…and fades in, while the one before glides up from there", late); // a row is 57 px high
   await save({ level: 6 });
   await until("more help comes to the same line", () => window.late.length === 3);
   check((await p.evaluate(() => window.late[2]))?.[2] === 0, "…which doesn't fade in again", await p.evaluate(() => window.late));
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await seek(9.2, "待");
+  await seek(12.2, "友");
+  check((await p.evaluate(() => window.late.at(-1)))[3] > 50, "nothing glides for people who don't want that", await p.evaluate(() => window.late.slice(-2)));
+  await p.emulateMedia({ reducedMotion: null });
+
+  // Two captions at the same time
+  const bright = () => p.locator("#ct-box .ct-jp > span").evaluateAll((all) => all.map((e) => `${e.textContent.slice(0, 2)} ${getComputedStyle(e).opacity}`).join());
+  await pause();
+  await seek(58.2, "こんにちは");
+  await soon("two captions at the same time are both there with their words, also right after a jump", () => p.locator("#ct-box .ct-jp > :first-child .ct-word").count(), 4);
+  const pair = await p.evaluate(() => window.late.filter(([text]) => text.startsWith("こん")));
+  check(pair[0][3] > 50, "…in their places at once: the first one wasn't below", pair);
+  await p.waitForTimeout(300);
+  check((await bright()) === "田中 1,こん 1", "…and both bright", await bright());
+  await seek(59.5, "こんにちは");
+  await soon("…and the first one gets paler when it's over", bright, "田中 0.6,こん 1");
+  await p.evaluate(() => {
+    const row = () => document.querySelector("#ct-box .ct-jp").firstChild, before = row();
+    const look = () => { if (row() !== before) (window.drawn ??= []).push(+getComputedStyle(row()).opacity); if (!(window.drawn?.length > 9)) requestAnimationFrame(look); };
+    look();
+  });
+  await save({ level: 5 });
+  await until("both are drawn again with less help", () => window.drawn?.length > 9);
+  check((await p.evaluate(() => Math.max(...window.drawn))) === 0.6, "…without a flash of the pale one", await p.evaluate(() => window.drawn));
+  await save({ level: 6 });
+  await seek(1, "試");
+  await play();
 
   // The off switch
   const hidden = async (what) => {
@@ -552,6 +592,11 @@ async function moreVideos(context) {
   await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
   await until("…and still shows the subtitles", () => document.querySelector("#ct-box .ct-jp").textContent.includes("洗濯物"));
   check((await fontSize()) === 23, "…in their own look", await fontSize());
+  for (const [t, rows] of [[39, "それからぐっすり寝た。"], [40.2, "それからぐっすり寝た。,夜中"], [42, "夜中"]]) {
+    await p.evaluate((t) => { document.querySelector("video").currentTime = t; }, t);
+    await soon("…also of lines that the dictionary never saw, one or two at a time", () => p.locator("#ct-box .ct-jp > span").allTextContents().then(String), rows);
+  }
+  await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
   const { x, y } = await word("洗濯物").boundingBox(), before = await above();
   await p.mouse.move(x + 9, y + 30);
   await p.mouse.down();
@@ -592,7 +637,7 @@ async function sentenceBySentence(context) {
     [6.2, "とてもきれいな店です", "It's a very pretty shop."], [9, "[音楽]", "[Music]"], [14, "昨日駅の前で会った友達が", friend], [16, "もう少し待ってほしいと言っていたらしいという話だった", friend],
   ];
   await save({ level: 1, english: true }); // without readings and meanings, what stands there is what is said
-  await plays(p, expected);
+  await plays(p, expected, [0, 4]);
 
   // Two rows of English at most. In a small player a line shows its own part of the long sentence, as soon as the size changes.
   const english = p.locator("#ct-box .ct-en");
@@ -826,8 +871,9 @@ async function sentenceBySentence(context) {
 }
 
 async function withoutWordTimes(context) {
-  await (await storage(context)).save({ level: 1, english: true });
-  const { p, seek, paused, until } = await open(context, "untimed");
+  const { save } = await storage(context);
+  await save({ level: 1, english: true });
+  const { p, line, word, pause, seek, paused, until } = await open(context, "untimed");
   const log = [];
   p.on("console", (m) => log.push(m.text()));
   await p.evaluate(() => endAd());
@@ -840,12 +886,39 @@ async function withoutWordTimes(context) {
     [7.35, "風もないですね。", "There's no wind."], [8.6, "じゃあ、そろそろ行きましょう。", "Well then, let's get going."], // it stands in the middle of a row
     [16, "あ、海が見えました。", "Ah, I can see the sea."], [17.41, "[音楽]写真を撮りましょう。", "Let's take a picture."], [19.38, "本当にきれいですね。", "It's really beautiful."],
     [24, "[音楽]", "[Music]"], [28, "じゃあ、またね。", "Well then, see you."], [30.98, "[音楽]", "[Music]"],
-  ]);
+  ], [0, 5, 9]);
   await seek(10, "そろそろ");
   await p.evaluate(() => { document.querySelector("video").pause(); });
   await p.keyboard.press("s");
   const t = await p.evaluate(() => document.querySelector("video").currentTime);
   check(t >= 8.6 && t < 8.9 && !(await paused()), "S goes to where the sentence really starts", t);
+  await p.waitForTimeout(200);
+  check((await line.textContent()) === "じゃあ、そろそろ行きましょう。", "…and shows just that one, not the line before again", await line.textContent());
+
+  // Two rows, with help on their words
+  await pause();
+  await save({ level: 6 });
+  const rows = p.locator("#ct-box .ct-jp > span"), place = async () => Object.values(await rows.last().boundingBox());
+  for (const width of [640, 1280]) {
+    await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
+    await seek(1.5, "こんにちは");
+    await seek(2.8, "友達");
+    await word("友達").locator(".ct-mean").waitFor();
+    await soon(`two rows don't overlap at ${width} px`, async () => `${await rows.count()} ${await overlaps(line)}`, "2 ");
+    await p.waitForTimeout(400); // the line may still glide to its place in the new width
+    const before = await place();
+    await rows.last().evaluate((e) => { e.kept = true; });
+    await seek(4, "友達");
+    await soon("a second later there's one", () => rows.count(), 1);
+    const after = await place();
+    check(after.every((n, i) => Math.abs(n - before[i]) < 1), "…and it hasn't moved, nor had holes", [before, after]);
+    check(await rows.last().evaluate((e) => e.kept), "…nor was it drawn again, or a click on it could get lost");
+    await seek(1.5, "こんにちは");
+    await seek(2.8, "友達");
+    await soon("(two rows)", () => rows.count(), 2);
+    const cut = await cutOff(p);
+    check(!cut.length, "…and the words of both open their window, inside the player", cut);
+  }
 }
 
 async function placeAndFullscreen(context) {
@@ -968,7 +1041,8 @@ async function placeAndFullscreen(context) {
   await soon("it can't go so high that a word has no room", async () => (await line.boundingBox()).y > 240, true);
   for (const width of [640, 1280]) {
     await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
-    await seek(13, "友");
+    await seek(11, "待");
+    await seek(12.5, "友"); // two rows leave the least room
     await p.waitForTimeout(400);
     const cut = await cutOff(p);
     check(!cut.length, `…every word's window is inside the player at ${width} px`, cut);
@@ -1026,6 +1100,12 @@ async function placeAndFullscreen(context) {
   await save({ level: 6 });
   await seek(13, "友");
   await soon("nothing overlaps in fullscreen, with help on every word", () => overlaps(line).then(String), "");
+  await pause();
+  await seek(11, "待");
+  await seek(12.5, "友");
+  await soon("…nor with two rows", async () => `${await p.locator("#ct-box .ct-jp > span").count()} ${await overlaps(line)}`, "2 ");
+  const cut = await cutOff(p);
+  check(!cut.length, "…where every word has its window too", cut);
 }
 
 (async () => {
