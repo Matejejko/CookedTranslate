@@ -33,6 +33,7 @@ const spoken = json3([
   [16, 22, [["もう", 16], ["少し", 16.3], ["待っ", 16.7], ["て", 17], ["ほしい", 17.1], ["と", 17.5], ["言っ", 17.6], ["て", 17.8], ["い", 17.9]]],
   [18, 24, [["た", 18], ["らしい", 18.2], ["と", 18.6], ["いう", 18.7], ["話", 19], ["だっ", 19.3], ["た", 19.5]]],
 ]);
+const kana = json3([[0, 5, "きのう しあいを みました"]]); // the creator's second Japanese track
 const spokenEnglish = json3([[0.4, 5.2, "Hello everyone. Today we're"], [3.2, 8, "in front of the station"], [6.4, 13, "It's a very pretty shop"], [9, 12, "[Music]"]]);
 
 let failed = 0;
@@ -48,13 +49,11 @@ async function open(context, v = "first") {
     const u = new URL(route.request().url());
     if (u.pathname !== "/api/timedtext") return route.fulfill({ contentType: "text/html", body: page });
     const auto = u.searchParams.get("kind") === "asr";
-    if (u.searchParams.has("tlang")) {
-      if (auto) await new Promise((done) => setTimeout(done, 1500)); // a translation can take a while
-      return route.fulfill({ body: auto ? spokenEnglish : english });
-    }
+    if (auto) await new Promise((done) => setTimeout(done, u.searchParams.has("tlang") ? 1500 : 800)); // a file can take a while
+    if (u.searchParams.has("tlang")) return route.fulfill({ body: auto ? spokenEnglish : english });
     const key = u.searchParams.get("v") + u.searchParams.get("lang");
     asked[key] = (asked[key] ?? 0) + 1;
-    route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") !== "ja" ? english : auto ? spoken : japanese }); // the very first answer is empty
+    route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") !== "ja" ? english : auto ? spoken : u.searchParams.get("name") ? kana : japanese }); // the very first answer is empty
   });
   const p = await context.newPage();
   await p.setViewportSize({ width: 1280, height: 800 });
@@ -451,6 +450,19 @@ async function moreVideos(context) {
   await p.evaluate(() => pick(".ja"));
   await until("…and back, although YouTube doesn't load those again", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
   await soon("…with their own English", () => p.locator("#ct-box .ct-en").textContent(), "Yesterday I went");
+  await p.evaluate(() => pick(".ja.kana"));
+  await until("the creator's second Japanese subtitles are others", () => document.querySelector("#ct-box .ct-jp").textContent.includes("みました"));
+  await p.evaluate(() => pick(".ja"));
+  await until("…also on the way back", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
+  await p.evaluate(() => {
+    const player = document.getElementById("movie_player"), { getPlayerResponse } = player;
+    player.getPlayerResponse = () => ({ ...getPlayerResponse(), captions: undefined });
+    pick("a.ja");
+    window.listAgain = () => (player.getPlayerResponse = getPlayerResponse);
+  });
+  await until("automatic subtitles are told apart even if YouTube's list is gone", () => document.querySelector("#ct-box .ct-jp").textContent.startsWith("皆"));
+  await p.evaluate(() => (listAgain(), pick(".ja")));
+  await until("…and the creator's too", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
   await p.evaluate(() => {
     const player = document.getElementById("movie_player");
     window.kept = player.getPlayerResponse;
@@ -471,6 +483,17 @@ async function moreVideos(context) {
   });
   check(!seen.some((x) => x.includes("夜")), "back at a video, no line shows for the time where the other one was", seen);
   await until("…and its subtitles start again", () => picks.at(-1) === ".ja" && document.querySelector("#ct-box:not([hidden])"));
+  await p.evaluate(() => {
+    open_("auto", "/clip/Ugkx1");
+    window.wrong = 0;
+    const look = () => {
+      if (document.querySelector("[data-ct-video=auto] #ct-box:not([hidden]) .ct-jp")?.textContent.includes("試")) wrong++;
+      if (!document.querySelector("[data-ct-video=foreign]")) requestAnimationFrame(look);
+    };
+    look();
+  });
+  await until("a clip starts by itself, although its address doesn't name the video", () => picks.at(-1) === "a.ja" && document.querySelector("#ct-box:not([hidden]) .ct-word"));
+  check(!(await p.evaluate(() => wrong)), "…and never shows a line of the video before", await p.evaluate(() => wrong));
   await p.evaluate(() => open_("foreign"));
   await p.waitForTimeout(4000);
   check((await p.evaluate(() => picks.length)) === 0 && (await line.isHidden()), "an English video is left alone");

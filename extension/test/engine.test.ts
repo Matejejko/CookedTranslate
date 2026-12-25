@@ -19,6 +19,7 @@ import {
   tokensOf,
   toWord,
   toWords,
+  trackAt,
   units,
   videoAt,
   type Learner,
@@ -116,6 +117,10 @@ describe("sentences", () => {
     const rows = parseJson3(file({ 今日は: 0, 駅: 4000, です: 4400 }, { "[音楽]": 6000 }, { "[音楽]": 7000 }, { 山: 9000, です: 9300 }), true);
     expect(seen(rows, true)).toEqual([[0, 2.2, "今日は"], [4, 6, "駅です"], [6, 9, "[音楽]"], [9, 15.5, "山です"]]);
   });
+  it("shows a long sound for 5 seconds only", () => {
+    const rows = parseJson3(file({ 山です: 0 }, { "[音楽]": 5000 }, { "[音楽]": 9000 }, { "[音楽]": 14000 }, { 駅です: 30000 }), true);
+    expect(seen(rows, true)).toEqual([[0, 5, "山です"], [5, 10, "[音楽]"], [30, 36.5, "駅です"]]);
+  });
   it("shows no sound in the middle of a sentence, nor for less than a second", () => {
     const rows = parseJson3(file({ 今日は: 0 }, { "[拍手]": 1000 }, { 駅です: 2000 }, { "[笑い]": 3000 }, { 山です: 3900 }), true);
     expect(seen(rows, true)).toEqual([[0, 3.9, "今日は駅です"], [3.9, 10.4, "山です"]]);
@@ -191,9 +196,24 @@ describe("jumpTo", () => {
 });
 
 describe("videoAt", () => {
+  const at = (path: string, playing?: string | null) => videoAt(new URL(path, "https://www.youtube.com"), playing);
   it("knows the addresses of a video, also of a live stream's recording", () => {
-    const at = (path: string) => videoAt(new URL(path, "https://www.youtube.com"));
-    expect(["/watch?v=abc&t=9", "/live/abc?si=x", "/", "/@someone/live", "/shorts/abc"].map(at)).toEqual(["abc", "abc", undefined, undefined, undefined]);
+    expect(["/watch?v=abc&t=9", "/live/abc?si=x", "/", "/@someone/live", "/shorts/abc"].map((x) => at(x))).toEqual(["abc", "abc", undefined, undefined, undefined]);
+  });
+  it("asks the player where the address doesn't say it", () => {
+    expect(["/clip/Ugkx1", "/@someone/live", "/channel/UC1/live/", "/watch?v=abc"].map((x) => at(x, "played"))).toEqual(["played", "played", "played", "abc"]);
+    expect(["/", "/live", "/@someone", "/shorts/abc", "/results?search_query=x"].map((x) => at(x, "played"))).toEqual([undefined, undefined, undefined, undefined, undefined]); // the miniplayer plays on there
+    expect(at("/clip/Ugkx1", null)).toBeUndefined();
+  });
+});
+
+describe("trackAt", () => {
+  it("tells the tracks of a video apart, whatever else is in the address", () => {
+    const made = trackAt("/api/timedtext?v=abc&lang=ja"), auto = trackAt("https://www.youtube.com/api/timedtext?v=abc&kind=asr&lang=ja&pot=x&fmt=json3");
+    expect(new Set([made, auto, trackAt("/api/timedtext?v=abc&lang=ja&name=kana"), trackAt("/api/timedtext?v=xyz&lang=ja"), trackAt("/api/timedtext?v=abc&lang=ja-JP")]).size).toBe(5);
+    expect(trackAt("/api/timedtext?lang=ja&kind=&name=&v=abc&tlang=en")).toBe(made); // its English belongs to it
+    expect(made.startsWith("abc ")).toBe(true);
+    expect(trackAt("")).not.toContain("abc"); // captions are off
   });
 });
 

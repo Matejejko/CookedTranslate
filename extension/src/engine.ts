@@ -16,9 +16,19 @@ interface Json3Event {
 
 const letters = (s: string): number => s.replace(/\s/g, "").length;
 
-/** The id of the video at this address. A link to a live stream, or to its recording later, is /live/ID. */
-export const videoAt = ({ search, pathname }: { search: string; pathname: string }): string | undefined =>
-  new URLSearchParams(search).get("v") ?? pathname.match(/^\/live\/([^/]+)/)?.[1];
+/**
+ * The id of the video at this address. A link to a live stream, or to its recording later, is /live/ID. Clips and a channel's
+ * /@name/live don't say it: there it's the one the player has.
+ * shortcut: straight from a video to a clip, a line of that video can stay for half a second; hide it if anyone notices.
+ */
+export const videoAt = ({ search, pathname }: { search: string; pathname: string }, playing?: string | null): string | undefined =>
+  new URLSearchParams(search).get("v") ?? pathname.match(/^\/live\/([^/]+)/)?.[1] ?? (/^\/clip\/|.\/live\/?$/.test(pathname) ? playing : null) ?? undefined;
+
+/** Which track a caption file belongs to, from its address. A video can have several in Japanese: automatic ones, and by its creator. */
+export const trackAt = (address: string): string => {
+  const p = new URL(address, "https://www.youtube.com").searchParams;
+  return ["v", "lang", "kind", "name"].map((key) => p.get(key) ?? "").join(" ");
+};
 
 /**
  * YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON.
@@ -524,8 +534,12 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
   });
   for (const l of lines) if (l.sound && l.end - l.start >= 1 && !out.some((o) => o.start < l.start && l.end < o.end)) out.push({ ...l, words: toWords(tokenize(l.text)) });
   out.sort((a, b) => a.start - b.start); // two speakers' captions can overlap
-  // A line stays until the next one, for 1.5 s at most. Without that its box would vanish for a moment.
-  out.forEach((line, i) => (line.end = Math.max(line.end, Math.min(line.end + 1.5, out[i + 1]?.start ?? Infinity))));
+  // A line stays until the next one, for 1.5 s at most. Without that its box would vanish for a moment. But [音楽] needn't
+  // stay for a whole song.
+  out.forEach((line, i) => {
+    line.end = Math.max(line.end, Math.min(line.end + 1.5, out[i + 1]?.start ?? Infinity));
+    if (line.sound) line.end = Math.min(line.end, line.start + 5);
+  });
   return out;
 }
 
@@ -665,7 +679,7 @@ export const USUAL: Record<string, string> = {
   年ぶり: "after … years", 百均: "100-yen shop", 突き当たり: "end of the street", 気になる: "to be curious about", 思い切って: "boldly", なかなか: "quite, not easily",
   とりあえず: "for now, first", くだらない: "stupid, trivial", かっこいい: "cool", 格好いい: "cool", かわいそう: "poor thing, pitiful", だいたい: "roughly, mostly", 一つ目: "first", "１つ目": "first", 玉: "ball, coin", 号車: "car number", 次会: "after-party", 滅私奉公: "selfless devotion",
   向かう: "to head for, to face", 代わる: "to replace", 自己責任: "at your own risk", 慰謝料: "compensation", 発覚: "being found out", お持ち帰り: "takeout", お手伝い: "help", お土産: "souvenir, gift", お花: "flower", お見舞い: "visiting the sick",
-  お預け: "leaving, depositing", お休み: "good night, day off", お疲れ: "good work, tired", お付き合い: "company, dating", お安い: "cheap, easy",
+  お預け: "on hold; entrusting", お休み: "good night, day off", お疲れ: "good work, tired", お付き合い: "company, dating", お安い: "cheap, easy",
   お伺い: "visit, question", お迎え: "pick-up, welcome", ご機嫌: "mood, good mood", お勤め: "job, duty", お邪魔: "visiting, bothering",
   お粥: "rice porridge", 粥: "rice porridge",
   離乳食: "baby food", 両立: "managing both", 送り迎え: "drop-off and pick-up", 謎: "mystery", 体積: "volume", 瀕する: "to be on the verge",

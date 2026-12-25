@@ -37,11 +37,11 @@ exports.withExtension = async (extension, work, options = {}) => {
 // A click on the picture pauses it or plays on.
 // On the second video toggleSubtitlesOn is broken, and a track can only be picked while captions are on.
 function fakePlayer() {
-  const auto = { languageCode: "ja", kind: "asr", vssId: "a.ja" }, made = { languageCode: "ja", vssId: ".ja" };
+  const auto = { languageCode: "ja", kind: "asr", vssId: "a.ja" }, made = { languageCode: "ja", vssId: ".ja" }, named = { languageCode: "ja", name: "かな", vssId: ".ja.kana" };
   const videos = {
     first: { title: "朝の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, made] },
     auto: { title: "昼の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto] },
-    second: { title: "夜の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto, made] },
+    second: { title: "夜の散歩", tracks: [{ languageCode: "en", vssId: ".en" }, auto, made, named] },
     foreign: { title: "Morning walk", tracks: [{ languageCode: "en", kind: "asr", vssId: "a.en" }, made] },
   };
   const player = document.getElementById("movie_player"), button = player.querySelector(".ytp-subtitles-button"), video = player.querySelector("video");
@@ -69,11 +69,13 @@ function fakePlayer() {
     cached.add(id + t.vss_id);
     const x = new XMLHttpRequest();
     x.onload = () => x.responseText || cached.delete(id + t.vss_id);
-    x.open("GET", `/api/timedtext?v=${id}&lang=${t.languageCode}&kind=${t.kind ?? ""}&fmt=json3&pot=token`);
+    x.open("GET", `${address(t)}&fmt=json3&pot=token`);
     x.send();
   };
+  const address = (t) => `/api/timedtext?v=${id}&lang=${t.languageCode}${t.kind ? `&kind=${t.kind}` : ""}${t.name ? `&name=${encodeURIComponent(t.name)}` : ""}`;
   const list = () => (ready ? videos[id].tracks.map(({ vssId, ...t }) => ({ ...t, vss_id: vssId })) : []);
-  player.getPlayerResponse = () => ({ videoDetails: { videoId: id, title: videos[id]?.title }, captions: { playerCaptionsTracklistRenderer: { captionTracks: videos[id]?.tracks } } });
+  const captionTracks = () => videos[id]?.tracks.map((t) => ({ ...t, baseUrl: address(t) }));
+  player.getPlayerResponse = () => ({ videoDetails: { videoId: id, title: videos[id]?.title }, captions: { playerCaptionsTracklistRenderer: { captionTracks: captionTracks() } } });
   player.getOption = (_, option) => (option === "tracklist" ? list() : track);
   player.setOption = (_, option, t) => {
     picks.push(t.vss_id ?? "none");

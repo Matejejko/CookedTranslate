@@ -14,6 +14,7 @@ import {
   parseJson3,
   shortMeaning,
   toggleMark,
+  trackAt,
   units,
   type Entry,
   type Learner,
@@ -28,9 +29,7 @@ import { button, DEFAULTS, el, setting, show } from "./form";
 type JpLine = Line & { words?: Word[]; units?: Unit[]; asked?: boolean };
 
 const levels = kanjiLevels(jlpt);
-/** A video can have Japanese captions by its creator and automatic ones, and the viewer can change between them. */
-const trackOf = (v: string, auto: boolean): string => (auto ? `${v} auto` : v);
-const jp = new Map<string, JpLine[]>(); // track -> Japanese caption lines
+const jp = new Map<string, JpLine[]>(); // track, as trackAt names it -> Japanese caption lines
 const en = new Map<string, Line[]>(); // track -> YouTube's English translation of it
 const me: Learner = { level: 5, known: new Set(), unknown: new Set() };
 const prefs = { ...DEFAULTS, place: 0 }; // the other settings, and how high the line was dragged: a share of the player's height
@@ -82,17 +81,17 @@ window.addEventListener("message", (e: MessageEvent) => {
   const { url, body } = e.data;
   if (typeof url !== "string" || typeof body !== "string") return;
   const p = new URL(url, location.href).searchParams;
-  const v = p.get("v"), auto = p.get("kind") === "asr"; // YouTube's translation of an automatic track says so too
+  const auto = p.get("kind") === "asr"; // YouTube's translation of an automatic track says so too
   let lines: Line[];
   try {
     lines = parseJson3(body, auto);
   } catch {
     return; // not json3: nothing to show
   }
-  if (!v || !lines.length) return;
+  if (!p.get("v") || !lines.length) return;
   const kind = !auto ? "" : lines.some((l) => l.at) ? ", automatic, with word times" : ", automatic, without word times";
   console.info(`[CookedTranslate] captured ${p.get("tlang") ?? p.get("lang")} captions: ${lines.length} lines${kind}`);
-  const track = trackOf(v, auto);
+  const track = trackAt(url);
   if (p.get("tlang") === "en") en.set(track, lines);
   else if (!p.has("tlang") && p.get("lang")?.startsWith("ja")) {
     if (!jp.has(track)) jp.set(track, lines); // plain rows for now; a later copy waits for its words, so the furigana don't flicker
@@ -362,15 +361,14 @@ const levelNodes = (): Node[] => [
 
 function frame(): void {
   requestAnimationFrame(frame);
-  const v = videoAt(location) ?? "";
   const player = document.getElementById("movie_player");
   const video = player?.querySelector("video");
-  // Twice a second, page-hook notes which video it looked at, and sets data-ct-off while its captions are off or in another
-  // language, and data-ct-auto while the automatic ones are on; as long as we don't have those, the others will do.
-  // Ads count here too: until page-hook looks again, the first line would flash.
-  const auto = !!player?.hasAttribute("data-ct-auto");
-  const off = player?.getAttribute("data-ct-video") !== v || player.matches("[data-ct-off], .ad-showing");
-  const track = off ? undefined : [trackOf(v, auto), trackOf(v, !auto)].find((x) => jp.has(x));
+  // Twice a second, page-hook notes which video it looked at, and which track is on; as long as we don't have that one, another
+  // of this video will do. It sets data-ct-off while captions are off or in another language. Ads count here too: until
+  // page-hook looks again, the first line would flash.
+  const seen = player?.getAttribute("data-ct-video"), v = videoAt(location, seen) ?? "";
+  const off = !player || seen !== v || player.matches("[data-ct-off], .ad-showing");
+  const track = off ? undefined : [player.getAttribute("data-ct-track")!, ...jp.keys()].find((x) => jp.has(x) && x.startsWith(`${v} `));
   const lines = track && jp.get(track);
   player?.classList.toggle("ct-on", !!lines); // hide YouTube's own captions while ours show
   now = video && lines ? { video, lines } : undefined;

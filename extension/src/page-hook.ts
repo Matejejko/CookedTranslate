@@ -3,7 +3,7 @@
 //
 // It does two things: copy the caption files the player fetches, and switch the
 // player's Japanese captions on.
-import { japaneseTrack, videoAt } from "./engine";
+import { japaneseTrack, trackAt, videoAt } from "./engine";
 
 const TIMEDTEXT = "/api/timedtext";
 const arrived = new Set<string>(); // ids of the videos whose Japanese captions came in
@@ -75,14 +75,14 @@ let waited = 0; // how often the player still had the video before
 
 setInterval(() => {
   const player = document.getElementById("movie_player") as Player | null;
-  const v = videoAt(location);
+  const response = player?.getPlayerResponse?.();
+  const v = videoAt(location, response?.videoDetails?.videoId);
   if (!player || !v) return;
   if (v !== watching) {
     watching = v;
     tries = pickedAt = waited = 0;
   }
   player.setAttribute("data-ct-video", v); // the overlay waits for this
-  const response = player.getPlayerResponse?.();
   const late = (response?.videoDetails?.videoId ?? v) !== v; // the address changes before the player does
 
   // Tell the overlay (content.ts) to hide, but only on clear evidence: if YouTube
@@ -94,7 +94,9 @@ setInterval(() => {
   const other = !!track.languageCode && (!track.languageCode.startsWith("ja") || !!track.translationLanguage?.languageCode);
   const off = (late && ++waited < 10) || ad || cc === "false" || other;
   player.toggleAttribute("data-ct-off", off);
-  player.toggleAttribute("data-ct-auto", isAuto(track));
+  const tracks: any[] = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+  const file = tracks.find((t) => t.vssId === track.vss_id)?.baseUrl; // it knows the name; without it, tell automatic from creator-made
+  player.setAttribute("data-ct-track", trackAt(file ?? `?v=${v}&lang=${track.languageCode}&kind=${isAuto(track) ? "asr" : ""}`));
 
   // Switch Japanese captions on, once per video. Not before it plays: in a background tab, or without autoplay, that can take a while.
   if (ad || tries === Infinity || player.querySelector("video")?.paused !== false) return;
