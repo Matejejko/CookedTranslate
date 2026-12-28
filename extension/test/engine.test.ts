@@ -171,6 +171,18 @@ describe("sentences", () => {
     const rows = parseJson3(file({ 今日は: 0 }, { "[拍手]": 800 }, { 駅です: 1800 }, { "[笑い]": 3000 }, { 山です: 3900 }), true);
     expect(seen(rows, true)).toEqual([[0, 3.9, "今日は駅です"], [3.9, 10.4, "山です"]]);
   });
+  it("doesn't believe YouTube's made-up time: a word exactly 1 s before the next one comes 0.2 s before it", () => {
+    const starts = (next: number) => seen(parseJson3(file({ 今日は: 0, 駅です: 300 }, { 明日: 5000, は: next, 山です: 6500 }), true), true).map(([start, , text]) => [start, text]);
+    expect(starts(6000)).toEqual([[0, "今日は駅です"], [5.8, "明日は山です"]]);
+    for (const next of [5990, 6010]) expect(starts(next)[1]).toEqual([5, "明日は山です"]);
+    // a line stays for a second at least
+    expect(seen(parseJson3(file({ 山です: 0 }, { 駅です: 1000, 今日は: 2300 }), true), true).map(([start]) => start)).toEqual([0, 1, 2.3]);
+    // also alone in its row, and for two in a row; but not in a file without word times
+    const rows = parseJson3(file({ 今日は: 0, 山: 3000 }, { 駅: 4000 }, { "[音楽]": 5000 }, { 明日: 6000, です: 6300 }), true);
+    expect(rows.map((r) => [r.text, r.madeUp])).toEqual([["今日は山", [3]], ["駅", [4]], ["[音楽]", undefined], ["明日です", undefined]]);
+    const row = parseJson3(file({ 今日は: 0 }, { 駅です: 1000 }, { 山です: 2000 }), true);
+    expect(row.every((r) => !r.madeUp)).toBe(true);
+  });
   it("keeps a particle with the line before, however long the speaker waits", () => {
     expect(seen(parseJson3(file({ 山: 0, は: 3000, 駅: 3500, です: 3800 }), true), true)).toEqual([[0, 3.5, "山は"], [3.5, 6.5, "駅です"]]);
   });

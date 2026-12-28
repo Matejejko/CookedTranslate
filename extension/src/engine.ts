@@ -6,6 +6,7 @@ export interface Line {
   text: string;
   at?: number[]; // when each letter is said, spaces not counted. Only automatic captions know it.
   begins?: number[]; // when each sentence that starts in this line does, in automatic captions
+  madeUp?: number[]; // times in it that YouTube made up
   sound?: true; // [音楽] or [拍手] in automatic captions: it has a row of its own, and nobody says it
 }
 
@@ -51,9 +52,16 @@ function lineByLine(row: Line, i: number, rows: Line[]): Line[] {
   const [a = "", b = ""] = text.split(/\n(.*)/s), sound = pause && SOUND.test(b), known = sound ? end - 2.02 : rows[i - 1]?.end ?? 0;
   const said = pause ? Math.min(next, Math.max(end - (sound ? 2 : 2.5), start + 0.13 * letters(text))) : next; // at least 0.13 s a letter: a long text can have one single time
   const second = !b ? said : known > start && known < said ? known : start + ((said - start) * letters(a)) / letters(text);
-  const last = { start: b ? second : start, end: Math.max(end, said), text: b || a };
-  return [...(b ? [{ start, end: second, text: a, at: spread(a, start, second) }] : []), { ...last, at: spread(last.text, last.start, said, pause ? Infinity : 0.2) }];
+  const last = { ...row, start: b ? second : start, end: Math.max(end, said), text: b || a };
+  return [...(b ? [{ ...row, start, end: second, text: a, at: spread(a, start, second) }] : []), { ...last, at: spread(last.text, last.start, said, pause ? Infinity : 0.2) }];
 }
+
+/**
+ * After a pause, YouTube often doesn't know when a word starts, and then says exactly 1000 ms before the next one. Compared
+ * with the sound of 8 videos, nobody speaks there yet: the voice comes with that next word, or even later.
+ */
+const isMadeUp = (word: { from: number }, i: number, all: { from: number }[]): boolean =>
+  !!all[i + 1] && all[i + 1]!.from - word.from === 1000;
 
 /**
  * YouTube json3 captions -> lines. Drops empty and newline-only events. Throws on non-JSON.
@@ -61,12 +69,15 @@ function lineByLine(row: Line, i: number, rows: Line[]): Line[] {
  */
 export function parseJson3(json: string, auto = false): Line[] {
   const events: Json3Event[] = JSON.parse(json).events ?? [];
-  const rows = events.map((ev): Line => {
-    // Styled captions are padded with characters that nobody sees, and one inside a word would cut it in two.
-    const segs = (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? "").replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, ""), from: ((ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0)) / 1000 }));
+  // Styled captions are padded with characters that nobody sees, and one inside a word would cut it in two.
+  const words = events.map((ev) => (ev.segs ?? []).map((s) => ({ text: String(s.utf8 ?? "").replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, ""), from: (ev.tStartMs ?? 0) + (s.tOffsetMs ?? 0) })));
+  const said = auto && events.some((ev) => ev.segs?.some((s) => s.tOffsetMs)) ? words.flat().filter((w) => w.text.trim()) : [];
+  const unsure = new Set(said.filter(isMadeUp));
+  const rows = events.map((ev, n): Line => {
+    const segs = words[n]!.map((w) => ({ ...w, from: w.from / 1000 })), madeUp = segs.flatMap((s, i) => (unsure.has(words[n]![i]!) ? s.from : []));
     const start = (ev.tStartMs ?? 0) / 1000, end = start + (ev.dDurationMs ?? 0) / 1000;
     const at = segs.some((s) => s.from > start) && segs.flatMap(({ text, from }, i) => spread(text, from, segs[i + 1]?.from ?? end));
-    return { start, end, text: segs.map((s) => s.text).join("").trim(), ...(at && { at }) };
+    return { start, end, text: segs.map((s) => s.text).join("").trim(), ...(at && { at }), ...(madeUp.length && { madeUp }) };
   }).filter((row) => row.text);
   const lines: Line[] = [];
   for (const row of auto ? rows.flatMap(lineByLine) : rows) {
@@ -287,14 +298,14 @@ const SAID: Record<string, string> = {
 
 // What stands before 方 when it's a person: チャンネル登録してない方は, 初めての方も. Elsewhere it's a side: 右の方に, 悪い方に.
 const WHO =
-  "(た|[たてい]る|ない|ある|たい|される|する|なる|れる|詳しい|[欲ほ]しい|[苦上下]手な|好きな|得意な|必要な|(希望|初めて|お持ち|ご存[知じ]|お考え|多く|大半|[全す]べて|全て|一般|他|ほか|以外|" +
-  "海外|国外|外国|地元|住民|身内|家族|スタッフ|ファン|お店|視聴者|リスナー|デザイナー|[者師員]|[作専門政]家|[学先校]生|[男女]性|高齢|年配|年寄り|一人暮らし)の)";
+  "(た|[たてい]る|ない|ある|たい|される|する|なる|れる|[とっ]て?いう|って|詳しい|[欲ほ]しい|[苦上下]手な|好きな|得意な|必要な|(不安|心配)な|(希望|初めて|お持ち|ご存[知じ]|お考え|多く|大半|[全す]べて|全て|一般|他|ほか|以外|" +
+  "海外|国外|外国人?|地元|メンバー|[頭腰]痛|住民|身内|家族|スタッフ|ファン|お店|視聴者|リスナー|デザイナー|[者師員]|[作専門政]家|[学先校]生|[男女]性|高齢|年配|年寄り|一人暮らし)の)";
 // Words that are read differently next to certain others: dictionary form, where (_ is the word itself), what to replace, by what.
 // PURE, here and below, keeps a table out of the scripts that don't use it.
 const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][] = /* @__PURE__ */ (() => [
   ["称える", /_/, "とな", "たた"], // praise. となえる is 唱える.
   ["何", /_[だでとなのて]/, "なに", "なん"], // 何ですか, but 何を is なに
-  ["風", /(な|いう)_/, "かぜ", "ふう"], // こんな風に
+  ["風", /(な|いう|同じ)\s?_/, "かぜ", "ふう"], // こんな風に
   ["後", /(^|[ぁ-ん、。\s…])_/, /.+/, "あと"], // 食べた後, but 一年後 is ご
   ["今", /_(?!シーズン|クール|大会|作|期|学期|世紀|年度|場所|国会|[春夏秋冬季節])/, "こん", "いま"], // 今東京にいます, but 今シーズン
   ["米", /お_|(?<![日英対訪在欧])_([ぁ-ん、。一粒農作粉油袋]|$)/, /.+/, "こめ"], // rice; else the USA: 米軍, 日米の
@@ -303,7 +314,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["下", /(条件|制度|法律?|支配|監督|指導|影響|状況|環境|名|合意|契約|政権|保護|管理|方針|協力|前提|旗|両親|先生|師匠)の_/, "した", "もと"], // under a rule or a person
   ["下", /_[だかをがはも]/, "もと", "した"], // この下だ
   ["出", /の_/, "しゅつ", "で"], // 貴族の出
-  ["表", /(?<!この|その|[下上左右次]の)_(へ|に(い[るたなま]|出|立|は|現|飛|止|停|車|誰)|で(待|遊|立|眠|話|会|寝|騒)|の(顔|世界|通り|道|ドア|入り?口)|か裏|が出|[とも]?裏)|裏[とかも]_/, "ひょう", "おもて"], // the outside; else a table
+  ["表", /(?<!この|その|[下上左右次]の)_(へ|に(い[るたなま]|出|立|は|現|飛|止|停|車|誰|\s?出)|で(待|遊|立|眠|話|会|寝|騒)|の(顔|世界|通り|道|ドア|入り?口)|か裏|が出|から攻|[とも]?裏)|裏[とかも]_/, "ひょう", "おもて"], // the outside; else a table
   ["実", /_(を言|の(息子|娘|子|兄|弟|姉|妹|父|母|親|家族))/, "み", "じつ"], // the truth; else a fruit
   ["今日", /_では(?!な|あり|ござ)/, /.+/, "こんにち"], // nowadays
   ["一目", /_(?!置|瞭)/, /.+/, "ひとめ"],
@@ -321,7 +332,10 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["大分", /_(?![県市駅はがのにでとへ間・]|行き|発(?!生)|空港)/, /.+/, "だいぶ"], // 大分良くなった; else the city Ōita
   ["方", /[こそあ]の_(?!が)/, "ほう", "かた"], // この方は先生です: a person
   ["方", new RegExp(`(?<=${WHO})_(は|も|から|と|の|なら|、|向け)|(?<=${WHO})(?<!(の|が)(する|いる|来る|くる|見える))_に`), "ほう", "かた"],
-  ["方", /_が(おら|おり|いらっしゃ|い(ます|た|て|れば))/, "ほう", "かた"], // 知ってる方がいたら
+  ["方", /_が(おら|おり|いらっしゃ|い(ます|た|て|れば|る))|_も(おら|おり|いらっしゃ)/, "ほう", "かた"], // 知ってる方がいたら
+  ["方", /[うくぐすつぬぶむる]_は/, "ほう", "かた"], // 気になる方は
+  ["方", /(ある|[てい]る|たい)_で(?!き)|(て(い|くれ)?る|(くださっ|いただい|くれ)た)_\s*$/, "ほう", "かた"], // この動画を見ている方
+  ["方", /(?<!より.*)(外国人|お客(さん|様)|視聴者|リスナー|スタッフ|ファン|労働者)の_が(?!.{0,6}(多|少|い[いっ]|良|よ[いかさ]|強|上|高|楽|大|好))/, "ほう", "かた"], // else a comparison
   ["来る", /_(?![\d０-９一二三四五六七八九十])/, "きたる", "くる"], // 来る途中, but 来る五月
   ["日", /(?<![\d０-９一二三四五六七八九十百何数])_([ぁ-ん、。\s]|$)/, /にち|び/, "ひ"],
   ["病", /_に(伏|倒|かか|冒|侵|苦)/, "びょう", "やまい"],
@@ -342,7 +356,8 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["捻る", /_/, "ねじ", "ひね"],
   ["汚す", /[名誉面顔聖]を_/, "よご", "けが"],
   ["甘い", /_/, "うま", "あま"],
-  ["辛い", /[食味麺鍋舌水]|料理|辛子|カレー|ラーメン|キムチ|ソース|スープ|スパイス/, "つら", "から"], // spicy; else painful
+  ["辛い", /\p{Script=Han}(?<![少辛])[いきしちみりえけげせてねべめれ]_|[見出]_/u, "つら", "づら"], // 使い辛い: hard to use
+  ["辛い", /倍_|[食味麺鍋舌水]|料理|辛子|カレー|ラーメン|キムチ|ソース|スープ|スパイス/, "つら", "から"], // spicy; else painful
   ["温い", /_/, "ぬく", "ぬる"],
   ["過ぎる", /_/, "よぎ", "すぎ"],
   ["破れる", /_/, /^われ/, "やぶれ"],
@@ -357,9 +372,12 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["格好よい", /_/, /^かっこう/, "かっこ"],
   ["留まる", /(?<![目耳心]に)_/, /^とま/, "とどま"], // to stay; else 目に留まる
   ["弾く", /_(?![出返飛入])/, /^はじき/, "ひき"], // to play the piano; else to flick
-  ["主", /の_/, /.+/, "ぬし"], // the owner of something; else the Lord. 主な and 主に are words of their own
-  ["主", /(?<!の)_/, /.+/, "しゅ"],
+  ["主", /(の|[うウ][pｐPＰ])_/, /.+/, "ぬし"], // the owner of something; else the Lord. 主な and 主に are words of their own
+  ["主", /(?<!の|[うウ][pｐPＰ])_/, /.+/, "しゅ"],
   ["業", /(なせる|神の|至難の)\s?_/, /.+/, "わざ"],
+  ["訳", /_[がもの]?\s?(わか|分か|判)/, "やく", "わけ"], // 訳わかんない
+  ["場", /枚_/, "じょう", "ば"], // cards on the table
+  ["金", /_[、・と]?銀|銀[、・と]?_/, "かね", "きん"],
   ["種", /(この|その|ある|様々な|さまざまな|多様な|異なる|多くの|全ての|すべての|あらゆる|唯一の|別の|他の|新しい|新たな|絶滅した|既知の|地球上の|どの|各|[\d０-９一二三四五六七八九十百千万])_(?!を[まく植取飛蒔]|が[入残実])|_として|_の(存続|保存|絶滅|多様|違い|起源|特徴|特性|進化|数|間)/, "たね", "しゅ"], // a species; else a seed
   ["家", /さん_/, /.+/, "ち"], // 田中さん家
   ["星", /[ァ-ヶー号]_/, /.+/, "せい"], // クリプトン星
@@ -386,7 +404,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
 // "tiger", and 李 isn't a plum. They get their reading, but no meaning. Longer ones first.
 const NAMES =
   "文むん在じぇ寅いん 李い在じぇ明みょん 尹ゆん錫そん悦にょる 朴ぱく槿く恵ね 金きむ正じょん恩うん 習しゅう近平きんぺい 羽生はぶ善治よしはる 羽生はにゅう結ゆ弦づる 大谷おおたに翔しょう平へい 髙たか橋はし海人かいと 高橋たかはし海人かいと " +
-  "髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 神宮寺じんぐうじ 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
+  "首しゅ里り 髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 神宮寺じんぐうじ 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
 
 // Written the same, but another word: as it stands in the line, where (_ is the word itself), its dictionary form and its
 // reading here. The first that fits counts. "助詞" is for what's no word at all: それで in それでいい.
@@ -394,6 +412,10 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["行っ", /(?<![道先上前端橋]|通り)を\s?([^\sをにへて。、]{0,5}[^\sをにへて。、んい]で|[何毎][度回日年]も?|(実際|同時|[^\s]的|頻繁|密か|既|すで)に)?\s?_/, "行う", "おこなっ"], // 実験を行った
   ["行っ", /_(た|て(い?る|い?た|きた))\s?(\p{Script=Han}{0,4}(研究|実験|調査|検査|演説|手術|治療|試合|分析|工事|作業|行為|講演|会見|結果|取材|授業|練習|取引|捜査|測定|試験|例)|テスト|イベント|ライブ|オンライン)/u, "行う", "おこなっ"],
   ["行っ", /[がはで]\s?_て(い?る|い?た|いま)(こと|の[はがをも])/, "行う", "おこなっ"], // 私が行っているのは
+  ["通り", /を\s?_/, "通る", "とおり"], // 駅を通り: a verb, not "as"
+  ["わか", /_ん/, "わかる", ""],
+  ["かも", /[ぁ-ん]_/, "かも", "", "助詞"], // no duck
+  ["主", /_には/, "主に", "おも", "副詞"],
   ["行っ", /_/, "行く", "いっ"], // 行ったことある？
   ["通っ", /(筋|火|意見|話|案|電気|風|熱|審査|面接|試験|[^\s]名)[がはでの]?\s?_|を\s?_/, "通る", "とおっ"], // 筋が通ってる; else 学校に通ってる
   ["入れ", /(?<!を[^。、]{0,12})([にへもはば]|から|^|[\s\-‐])_(ない(?!で)|なかった|ません|ば|と言|よ?($|[\s！!。]))/, "入る", "はいれ"], // 中に入れない, but 水を入れ
@@ -458,7 +480,7 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
 const readings = (list: string): Record<string, string> => Object.fromEntries(list.split(" ").map((x) => [x[0], x.slice(1)]));
 // One-kanji words that the tokenizer takes for an ending when they follow a word like 昨日 or みんな: 昨日車で is くるま, not …しゃ.
 const OWN = /* @__PURE__ */ readings(
-  "車くるま 家いえ 店みせ 人ひと 雨あめ 風かぜ 水みず 酒さけ 薬くすり 魚さかな 犬いぬ 虫むし 馬うま 体からだ 顔かお 口くち 手て 声こえ 歌うた 話はなし 物もの " +
+  "車くるま 家いえ 店みせ 人ひと 雨あめ 風かぜ 波なみ 水みず 酒さけ 薬くすり 魚さかな 犬いぬ 虫むし 馬うま 体からだ 顔かお 口くち 手て 声こえ 歌うた 話はなし 物もの " +
     "色いろ 形かたち 力ちから 心こころ 国くに 街まち 道みち 山やま 川かわ 島しま 橋はし 坂さか 池いけ 林はやし 城しろ 外そと 上うえ 下した 次つぎ 日ひ 時とき 光ひかり " +
     "星ほし 石いし 草くさ 粉こな 油あぶら 皮かわ 骨ほね 紙かみ 箱はこ 袋ふくろ 玉たま 船ふね 神かみ 墓はか 罪つみ 君きみ 金かね 器うつわ",
 );
@@ -479,7 +501,7 @@ export const toWords = (tokens: Token[]): Word[] =>
     else if (t.pos_detail_3 === "名" && !SAID[w.s] && !INSTEAD[w.s]) w.p = "名";
     else if (t.pos_detail_1 !== "接尾") w.r = SAID[w.s] ?? w.r; // endings are fine: 三年間 is …かん
     else if (w.s === "家" && (before?.pos_detail_2 === "人名" || /^[ァ-ヶー]+$/.test(before?.surface_form ?? ""))) w.r = "け"; // 山田家
-    else if (before && (/動詞|副詞可能|代名詞/.test([before.pos, before.pos_detail_1, before.pos_detail_2].join()) || /^(本当|ほんと|マジ|普通|自分|いくら|かなり|誰か|毎日|朝|[春夏秋冬]|週間|時間|[日時分年]|[^\p{L}\p{N}]+)$/u.test(before.surface_form)))
+    else if (before && (/動詞|副詞可能|代名詞/.test([before.pos, before.pos_detail_1, before.pos_detail_2].join()) || /^(本当|ほんと|マジ|普通|自分|いくら|かなり|誰か|毎日|朝|[春夏秋冬]|週間|時間|[日時分年匹]|[^\p{L}\p{N}]+)$/u.test(before.surface_form)))
       w.r = OWN[w.s] ?? w.r;
     else if (/[ぁ-ん]$/.test(before?.surface_form ?? "") && /^[手物者道馬時]$/.test(w.s)) w.r = OWN[w.s] ?? "もの";
     // No eye in 3人目, 2つ目 and 3着目.
@@ -564,6 +586,7 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
   type Part = [from: number, to: number]; // of the tokens
   const out: (Line & { words: Word[] })[] = [];
   let text = "", at: number[] = [], within = false; // whether the text starts within a sentence
+  const madeUp = new Set(lines.flatMap((l) => l.madeUp ?? []));
   tokenize = withEmoji(tokenize);
 
   /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
@@ -617,7 +640,9 @@ export function sentences(lines: Line[], auto: boolean, tokenize: (text: string)
     const rest = more && long.length > 1 ? long.pop()![0] : k.length, ms = (i: number) => Math.round(time(i) * 1000) / 1000;
     for (const [from, to] of long) {
       const words = toWords(k.slice(from, to).filter((t, i, all) => t.surface_form.trim() || (i > 0 && i < all.length - 1)));
-      const line = { start: ms(from), end: to < k.length ? at[pos[to]! - 1]! + 0.3 : end, text: words.map((w) => w.s).join(""), words };
+      // Cut by YouTube's times, which show best where a clause ends, but on screen just before the voice, and for a second at least.
+      const late = madeUp.has(time(from)) ? Math.min(0.8, Math.max(0, time(to) - time(from) - 1)) : 0;
+      const line = { start: Math.round((time(from) + late) * 1000) / 1000, end: to < k.length ? at[pos[to]! - 1]! + 0.3 : end, text: words.map((w) => w.s).join(""), words };
       out.push(auto ? { ...line, begins: starts.filter((i) => from <= i && i < to).map(ms) } : line);
     }
     [text, at, within] = [k.slice(rest).map((t) => t.surface_form).join(""), at.slice(pos[rest]), rest < k.length && !starts.includes(rest)];
@@ -679,7 +704,7 @@ const INSTEAD: Record<string, string> = {
 // shown first instead. At most 20 letters. 額|がく means 額 only where it's read がく. Add to it when users report a word.
 export const USUAL: Record<string, string> = {
   凄い: "amazing, really", すごい: "amazing, really", 酷い: "terrible", ひどい: "terrible", 美味しい: "delicious", 美味い: "delicious", 旨い: "delicious",
-  為: "for, because of", ため: "for, because of", 間: "between, during", 後: "after, later", 先: "ahead, first", 周り: "around", 他: "other",
+  為: "for, because of", ため: "for, because of", "日|にち": "day", 摘発: "crackdown", 汗を流す: "to sweat, work hard", 間: "between, during", 後: "after, later", 先: "ahead, first", 周り: "around", 他: "other",
   別: "another, separate", 問題: "problem", 心: "heart, mind", 言葉: "word, language", 相手: "the other person", 敵: "enemy", 連中: "those guys",
   大丈夫: "all right", 無理: "impossible", 早い: "early, quick", 大変: "difficult, very", 楽: "easy, comfortable", 平気: "fine, not bothered",
   最低: "worst, lowest", 失礼: "rude; excuse me", 不思議: "strange, mysterious", 微妙: "subtle, so-so", 変態: "pervert", 懐かしい: "nostalgic",
