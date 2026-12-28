@@ -34,7 +34,7 @@ const spoken = json3([
   [16, 22, [["もう", 16], ["少し", 16.3], ["待っ", 16.7], ["て", 17], ["ほしい", 17.1], ["と", 17.5], ["言っ", 17.6], ["て", 17.8], ["い", 17.9]]],
   [18, 24, [["た", 18], ["らしい", 18.2], ["と", 18.6], ["いう", 18.7], ["話", 19], ["だっ", 19.3], ["た", 19.5]]],
 ]);
-const kana = json3([[0, 5, "きのう しあいを みました"]]); // the creator's second Japanese track
+const kana = json3([[0, 5, "「きのう しあいを みました」"]]); // the creator's second Japanese track
 // YouTube's English for them: whole sentences, but in pieces that break anywhere, with their words spread evenly over the time.
 const piece = (from, to, text) => [from, to, text.split(/(?<=\s)(?=\S)/).map((word, i, all) => [word, from + ((to - from) * i) / all.length])];
 const spokenEnglish = json3([
@@ -125,7 +125,7 @@ async function plays(p, expected, alone) {
     [video.currentTime, video.playbackRate, window.seen, window.done] = [0, 4, [], false];
     video.play();
     const look = () => {
-      const [now = "", old = ""] = [...line.children].filter((e) => e.matches("span")).map((e) => e.textContent).reverse();
+      const [now = "", old = ""] = [...line.children].map((e) => e.textContent).reverse();
       if ([now, english.textContent, old].join() !== seen.at(-1)?.slice(1).join()) seen.push([video.currentTime, now, english.textContent, old]);
       if (video.currentTime < last + 2) requestAnimationFrame(look);
       else [video.playbackRate, window.done] = [1, true];
@@ -152,16 +152,29 @@ async function storage(context) {
   };
 }
 
-/** The words whose window doesn't open, or doesn't fit into the player. Clicks them all. */
+/** The words whose window doesn't open, doesn't fit into the player, or isn't right above the line and over its word. Clicks them all. */
 const cutOff = (p) => p.evaluate(() => [...document.querySelectorAll("#ct-box .ct-word")].filter((b) => {
   b.click();
-  const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
-  return !b.classList.contains("ct-picked") || top("#ct-box .ct-pop") < top("#movie_player");
+  for (const move of document.getElementById("ct-box").getAnimations({ subtree: true })) move.finish();
+  const [player, pop, row, word] = [...["#movie_player", "#ct-box .ct-pop"].map((s) => document.querySelector(s)), b.closest(".ct-row"), b].map((e) => e.getBoundingClientRect());
+  const off = pop.left + pop.right - word.left - word.right, edge = off > 0 ? pop.left - player.left : player.right - pop.right; // over its word, or as near as the edge lets it
+  return !b.classList.contains("ct-picked") || pop.top < player.top || pop.left < player.left || pop.right > player.right || (Math.abs(off) > 3 && Math.abs(edge - 12) > 1)
+    || Math.abs(row.top - pop.bottom - 6) > 1;
 }).map((b) => b.textContent));
 
-/** Which letters or meanings of the line lie over each other or outside its box, and which letters are too small to read. */
+/** How much wider the air at the left of a line is than at its right, as the eye sees it: half of 。 is empty. In letters. */
+const lean = (p) => p.locator("#ct-box .ct-row").last().evaluate((row) => {
+  const box = row.getBoundingClientRect(), text = row.firstChild, size = parseFloat(getComputedStyle(row).fontSize), said = text.textContent;
+  // from the first letter to the last, without the air that a wide meaning needs beside them
+  const nodes = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest(".ct-mean, rt") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), all = [];
+  while (nodes.nextNode()) { const r = document.createRange(); r.selectNode(nodes.currentNode); all.push((nodes.currentNode.parentElement.closest(".ct-help, ruby") ?? r).getBoundingClientRect()); }
+  const letters = [all[0], all.at(-1)];
+  return Math.round(((letters[0].left - box.left + (/^「/.test(said) ? size / 2 : 0)) - (box.right - letters[1].right + (/[。、」]$/.test(said) ? size / 2 : 0))) / size * 10) / 10;
+});
+
+/** Which letters or meanings of the line lie over each other or outside their box, and which letters are too small to read. */
 const overlaps = (line) => line.evaluate((e) => {
-  const out = [], line = e.getBoundingClientRect(), nodes = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  const out = [], nodes = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
   const texts = []; // where the letters are: their line box without the air above and below
   while (nodes.nextNode()) {
     const n = nodes.currentNode, r = document.createRange(), size = parseFloat(getComputedStyle(n.parentElement).fontSize);
@@ -169,12 +182,12 @@ const overlaps = (line) => line.evaluate((e) => {
     r.selectNode(n);
     for (const b of r.getClientRects()) {
       const air = (b.height - size) / 2;
-      texts.push({ s: n.data, left: b.left, right: b.right, top: b.top + air, bottom: b.bottom - air });
+      texts.push({ s: n.data, box: n.parentElement.closest(".ct-row").getBoundingClientRect(), left: b.left, right: b.right, top: b.top + air, bottom: b.bottom - air });
     }
   }
-  const means = [...e.querySelectorAll(".ct-mean")].map((m) => ({ s: `(${m.textContent})`, ...m.getBoundingClientRect().toJSON() })); // with the gap beside them
+  const means = [...e.querySelectorAll(".ct-mean")].map((m) => ({ s: `(${m.textContent})`, box: m.closest(".ct-row").getBoundingClientRect(), ...m.getBoundingClientRect().toJSON() })); // with the gap beside them
   for (const list of [texts, means]) list.forEach((a, i) => {
-    if (line.left - a.left > 1 || a.right - line.right > 1 || line.top - a.top > 1 || a.bottom - line.bottom > 1) out.push(`${a.s} sticks out`);
+    if (a.box.left - a.left > 1 || a.right - a.box.right > 1 || a.box.top - a.top > 1 || a.bottom - a.box.bottom > 1) out.push(`${a.s} sticks out`);
     for (const b of list.slice(i + 1))
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${a.s} over ${b.s}`);
   });
@@ -234,7 +247,7 @@ async function oneVideo(context, shots) {
   await soon("目を覚ます has a reading only over the hard kanji", () => word("覚").textContent(), "目を覚さましto wake up");
 
   // The Japanese line stays where it is
-  const text = async () => Object.values(await p.locator("#ct-box .ct-jp > span").boundingBox()), same = (a, b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
+  const text = async () => Object.values(await p.locator("#ct-box .ct-row > span").boundingBox()), same = (a, b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
   await seek(1, "試");
   const places = [];
   for (const [level, help] of [[5, 1], [1, 0], [6, 4]]) {
@@ -265,13 +278,14 @@ async function oneVideo(context, shots) {
       await seek(t, pick);
       await p.waitForFunction((n) => { // and none of them moves
         const jp = document.querySelector("#ct-box .ct-jp");
-        return jp.querySelectorAll(":scope > span").length === n && !jp.getAnimations({ subtree: true }).length;
+        return jp.children.length === n && !jp.getAnimations({ subtree: true }).length;
       }, rows);
-      const box = Object.values(await p.locator("#ct-box .ct-jp > span").last().boundingBox());
+      const box = Object.values(await p.locator("#ct-box .ct-row > span").last().boundingBox());
       if (name === "one-word") check(same(box, before), `the line doesn't move when the one above it goes, at ${width} px, size ${size}`, [before, box]);
       before = box;
       const hits = await overlaps(line);
       check(!hits.length, `nothing overlaps at ${width} px, size ${size}, ${name} line`, hits);
+      if ((await line.locator(".ct-row").last().boundingBox()).height < 2 * (await fontSize()) * 1.8) check((await lean(p)) === 0, `the ${name} line looks centred at ${width} px, size ${size}`, await lean(p));
       if (shots) {
         await shoot(`${width}-${size}-${name}-all`);
         await save({ level: 5 });
@@ -288,9 +302,37 @@ async function oneVideo(context, shots) {
     }
   }
   check(sizes.join() === "18,18,23,34,14,23,28,18", "the text scales with the player and the setting", sizes);
+  // Centring must not push a line that just fits into a second row
+  await seek(21, "洗濯物"); // ends with 。
+  await save({ scale: 1.25 });
+  const pushed = await p.evaluate(async () => {
+    const out = [], heights = [], player = document.getElementById("movie_player");
+    for (let w = 560; w > 340; w -= 4) {
+      player.style.width = `${w}px`;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const row = document.querySelector("#ct-box .ct-row:last-child"), high = row.offsetHeight, { paddingLeft, paddingRight, width } = row.style;
+      row.style.padding = row.style.width = "";
+      heights.push(row.offsetHeight);
+      if (high > row.offsetHeight) out.push(w);
+      Object.assign(row.style, { paddingLeft, paddingRight, width });
+    }
+    return { out, rows: new Set(heights).size };
+  });
+  check(!pushed.out.length && pushed.rows > 1, "a line that just fits into one row stays in it", pushed);
+  await save({ scale: 0.8 });
   await seek(13, "友");
   await resize(640);
   await soon("a line that is there when the player shrinks makes room again", () => overlaps(line).then(String), "");
+  const wide = await p.locator("#ct-box .ct-row").evaluate((row) => {
+    const rows = {}, english = document.querySelector("#ct-box .ct-en");
+    english.style.display = "none"; // else the box is as wide as that
+    const width = row.offsetWidth;
+    english.style.display = "";
+    for (const r of row.firstChild.getClientRects()) rows[Math.round(r.bottom)] = [Math.min(r.left, rows[Math.round(r.bottom)]?.[0] ?? 1e9), Math.max(r.right, rows[Math.round(r.bottom)]?.[1] ?? 0)];
+    return [width, ...Object.values(rows).map(([a, b]) => Math.round(b - a))];
+  });
+  check(wide.length > 2 && Math.min(...wide.slice(1)) > 0.6 * Math.max(...wide.slice(1)), "its rows are about as long as each other: no letter stands alone", wide);
+  check(Math.abs(wide[0] - 28 - Math.max(...wide.slice(1))) < 3, "…and the box is as wide as they are", wide);
   await seek(27, "料理");
   const alone = await line.evaluate((e) => {
     const player = document.getElementById("movie_player"), bad = [];
@@ -444,7 +486,7 @@ async function moreVideos(context) {
     let before = "";
     const look = () => {
       const now = document.querySelector("#ct-box .ct-jp").lastChild, top = (e) => e.getBoundingClientRect().top;
-      if (now && now.textContent !== before) late.push([(before = now.textContent), now.querySelectorAll(".ct-word").length, now.getAnimations().length, Math.round(top(now) - top(now.parentNode.firstChild))]);
+      if (now && now.textContent !== before) late.push([(before = now.textContent), now.querySelectorAll(".ct-word").length, now.getAnimations({ subtree: true }).length, Math.round(top(now) - top(now.parentNode.firstChild))]);
       requestAnimationFrame(look);
     };
     look();
@@ -463,7 +505,7 @@ async function moreVideos(context) {
   await p.emulateMedia({ reducedMotion: null });
 
   // Two captions at the same time
-  const bright = () => p.locator("#ct-box .ct-jp > span").evaluateAll((all) => all.map((e) => `${e.textContent.slice(0, 2)} ${getComputedStyle(e).opacity}`).join());
+  const bright = () => p.locator("#ct-box .ct-row > span").evaluateAll((all) => all.map((e) => `${e.textContent.slice(0, 2)} ${getComputedStyle(e).opacity}`).join());
   await pause();
   await seek(58.2, "こんにちは");
   await soon("two captions at the same time are both there with their words, also right after a jump", () => p.locator("#ct-box .ct-jp > :first-child .ct-word").count(), 4);
@@ -474,7 +516,7 @@ async function moreVideos(context) {
   await seek(59.5, "こんにちは");
   await soon("…and the first one gets paler when it's over", bright, "田中 0.6,こん 1");
   await p.evaluate(() => {
-    const row = () => document.querySelector("#ct-box .ct-jp").firstChild, before = row();
+    const row = () => document.querySelector("#ct-box .ct-row").firstChild, before = row();
     const look = () => { if (row() !== before) (window.drawn ??= []).push(+getComputedStyle(row()).opacity); if (!(window.drawn?.length > 9)) requestAnimationFrame(look); };
     look();
   });
@@ -535,6 +577,7 @@ async function moreVideos(context) {
   await soon("…with their own English", () => p.locator("#ct-box .ct-en").textContent(), "Yesterday I went");
   await p.evaluate(() => pick(".ja.kana"));
   await until("the creator's second Japanese subtitles are others", () => document.querySelector("#ct-box .ct-jp").textContent.includes("みました"));
+  await soon("…and look centred between 「 and 」", () => lean(p), 0);
   await p.evaluate(() => pick(".ja"));
   await until("…also on the way back", () => document.querySelector("#ct-box .ct-jp").textContent.includes("試"));
   await p.evaluate(() => {
@@ -594,7 +637,7 @@ async function moreVideos(context) {
   check((await fontSize()) === 23, "…in their own look", await fontSize());
   for (const [t, rows] of [[39, "それからぐっすり寝た。"], [40.2, "それからぐっすり寝た。,夜中"], [42, "夜中"]]) {
     await p.evaluate((t) => { document.querySelector("video").currentTime = t; }, t);
-    await soon("…also of lines that the dictionary never saw, one or two at a time", () => p.locator("#ct-box .ct-jp > span").allTextContents().then(String), rows);
+    await soon("…also of lines that the dictionary never saw, one or two at a time", () => p.locator("#ct-box .ct-row > span").allTextContents().then(String), rows);
   }
   await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
   const { x, y } = await word("洗濯物").boundingBox(), before = await above();
@@ -898,7 +941,7 @@ async function withoutWordTimes(context) {
   // Two rows, with help on their words
   await pause();
   await save({ level: 6 });
-  const rows = p.locator("#ct-box .ct-jp > span"), place = async () => Object.values(await rows.last().boundingBox());
+  const rows = p.locator("#ct-box .ct-row > span"), place = async () => Object.values(await rows.last().boundingBox());
   for (const width of [640, 1280]) {
     await p.evaluate((w) => { document.getElementById("movie_player").style.width = `${w}px`; }, width);
     await seek(1.5, "こんにちは");
@@ -906,19 +949,110 @@ async function withoutWordTimes(context) {
     await word("友達").locator(".ct-mean").waitFor();
     await soon(`two rows don't overlap at ${width} px`, async () => `${await rows.count()} ${await overlaps(line)}`, "2 ");
     await p.waitForTimeout(400); // the line may still glide to its place in the new width
-    const before = await place();
+    const before = await place(), box = Object.values(await p.locator("#ct-box .ct-row").last().boundingBox());
     await rows.last().evaluate((e) => { e.kept = true; });
     await seek(4, "友達");
     await soon("a second later there's one", () => rows.count(), 1);
     const after = await place();
     check(after.every((n, i) => Math.abs(n - before[i]) < 1), "…and it hasn't moved, nor had holes", [before, after]);
+    const boxAfter = Object.values(await p.locator("#ct-box .ct-row").last().boundingBox());
+    check(boxAfter.every((n, i) => Math.abs(n - box[i]) < 1), "…nor its box", [box, boxAfter]);
     check(await rows.last().evaluate((e) => e.kept), "…nor was it drawn again, or a click on it could get lost");
     await seek(1.5, "こんにちは");
     await seek(2.8, "友達");
     await soon("(two rows)", () => rows.count(), 2);
+    const gap = await p.evaluate(() => {
+      const { left, width, bottom } = document.querySelector("#ct-box .ct-row").getBoundingClientRect();
+      return !!document.elementFromPoint(left + width / 2, bottom - 1).closest(".ct-wrap");
+    });
+    check(gap, "between them the mouse is still on the lines");
     const cut = await cutOff(p);
     check(!cut.length, "…and the words of both open their window, inside the player", cut);
   }
+}
+
+/** The light mark, and the window that opens when the mouse rests on such a word. */
+async function pointing(context) {
+  const { stored, save } = await storage(context);
+  await save({ level: 5 });
+  const { p, line, popup, word, paused, seek } = await open(context);
+  await p.evaluate(() => { endAd(); const video = document.querySelector("video"); video.playbackRate = 0.1; return video.play(); }); // it plays, but the line stays
+  await seek(1, "試");
+  const marked = () => p.locator("#ct-box .ct-word:has(.ct-new)").evaluateAll((all) => all.map((b) => b.textContent.slice(0, 2)).join());
+  const away = () => p.mouse.move(300, 200), wait = (ms) => p.waitForTimeout(ms), state = async () => `${await popup.isVisible()} ${await paused()}`; // is the window open, does the video wait
+  await soon("only a word with a translation has a mark", marked, "試合");
+  await away();
+  await wait(500); // the line goes up when the controls show
+  await word("試").hover();
+  await soon("resting on it opens its window, and the video plays on", state, "true false");
+  check((await popup.textContent()).startsWith("試合 しあい"), "…with what it means", await popup.textContent());
+  const { x, y, width, height } = await popup.boundingBox();
+  await p.mouse.move(x + width / 2, y + height - 20, { steps: 4 });
+  await wait(600);
+  check((await state()) === "true false", "…and it stays while the mouse is in it", await state());
+  await word("試").hover();
+  await wait(600);
+  check((await state()) === "true false", "…or back on the word", await state());
+  await away();
+  await soon("…and closes when the mouse leaves", state, "false false");
+  await word("試").hover();
+  await away();
+  await wait(150);
+  check((await state()) === "false false", "only crossing a word opens nothing", await state());
+  await word("行っ").hover();
+  await wait(500);
+  check((await state()) === "false false", "a word without a mark needs a click", await state());
+
+  await word("試").hover();
+  await popup.waitFor();
+  await word("試").click();
+  await away();
+  await wait(600);
+  check((await state()) === "true true", "a click pauses, and keeps the window open", await state());
+  await save({ level: 6 }); // marks on every word
+  await soon("(more marks)", marked, "昨日,一人,試合,見み");
+  await word("試").click();
+  await word("一").hover();
+  await wait(600);
+  check((await popup.textContent()).startsWith("試合"), "…also when the mouse rests on another marked word", await popup.textContent());
+  await p.keyboard.press("Escape");
+  await soon("Esc closes it, and the video plays on", state, "false false");
+
+  await away();
+  await wait(300);
+  await word("試").hover();
+  await p.mouse.down();
+  await wait(400);
+  check((await state()) === "false false", "holding a word opens nothing", await state());
+  const at = await word("試").boundingBox();
+  await p.mouse.move(at.x + 5, at.y - 20, { steps: 5 });
+  await wait(400);
+  check((await state()) === "false false", "dragging the line opens nothing", await state());
+  await p.mouse.up();
+  await away();
+
+  await save({ waits: true, level: 5 });
+  await soon("(one mark)", marked, "試合");
+  await word("試").hover();
+  await soon("a video that waits does so with the window, too", state, "true true");
+  const now = await popup.boundingBox();
+  await p.mouse.move(now.x + now.width / 2, now.y + 20, { steps: 4 });
+  await wait(600);
+  check((await state()) === "true true", "…and while the mouse is in it", await state());
+  await away();
+  await soon("…and plays on after it", state, "false false");
+  await save({ waits: false, meanings: false });
+  await soon("without the meanings the mark is still there", async () => `${await marked()} ${await line.locator(".ct-mean").count()}`, "試合 0");
+  await word("試").hover();
+  await soon("…and opens the window", state, "true false");
+  await p.evaluate(() => { document.querySelector("video").currentTime = 10; });
+  await soon("the window goes with its line", state, "false false");
+  await away();
+  await save({ meanings: true });
+  await seek(1, "試");
+  await word("試").hover();
+  await popup.getByText("I know this word").click();
+  await soon("a word marked as known there loses its mark, and nothing pauses", async () => `${await marked()} ${await state()} ${(await stored()).known}`, " false false 試合");
 }
 
 async function placeAndFullscreen(context) {
@@ -1103,7 +1237,7 @@ async function placeAndFullscreen(context) {
   await pause();
   await seek(11, "待");
   await seek(12.5, "友");
-  await soon("…nor with two rows", async () => `${await p.locator("#ct-box .ct-jp > span").count()} ${await overlaps(line)}`, "2 ");
+  await soon("…nor with two rows", async () => `${await p.locator("#ct-box .ct-row > span").count()} ${await overlaps(line)}`, "2 ");
   const cut = await cutOff(p);
   check(!cut.length, "…where every word has its window too", cut);
 }
@@ -1112,7 +1246,7 @@ async function placeAndFullscreen(context) {
   const extension = path.resolve(process.env.EXTENSION ?? path.join(__dirname, ".."));
   const run = (part, name) =>
     withExtension(extension, (context) => part(context, process.argv[2])).catch((e) => check(false, `${name} ran to its end`, e.message.split("\n").slice(0, 6).join(" ")));
-  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos"), run(sentenceBySentence, "sentence by sentence"), run(withoutWordTimes, "without word times"), run(placeAndFullscreen, "place and fullscreen")]);
+  await Promise.all([run(oneVideo, "one video"), run(moreVideos, "more videos"), run(sentenceBySentence, "sentence by sentence"), run(withoutWordTimes, "without word times"), run(pointing, "pointing"), run(placeAndFullscreen, "place and fullscreen")]);
   console.log(failed ? `${failed} FAILED` : "all passed");
   process.exit(failed ? 1 : 0);
 })();

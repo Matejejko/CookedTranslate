@@ -1,6 +1,6 @@
 # Putting CookedTranslate in the Chrome Web Store
 
-**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.3.5.
+**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.4.0.
 
 For the first version, which only people with the link can install. Google changes this form now and then: if a field has another name, go by its meaning. Texts in grey boxes are ready to paste.
 
@@ -24,7 +24,7 @@ HOW IT WORKS
 • Open a Japanese video on YouTube. The subtitles start by themselves.
 • Answer one question: which kanji can you read? Six choices, from "None yet" to JLPT N1.
 • Words above your level now show their reading and a short meaning, also words without kanji.
-• Click a word to pause and see its dictionary entry.
+• Point at a word with a dotted line to see its dictionary entry while the video plays on. Click any word to pause and keep its entry open.
 • "I know this word" hides its help in every video. "Help me with this word" adds help to any other word.
 • Point at the subtitles to see YouTube's English translation of the line, or keep it on all the time.
 • Press S to hear a sentence again, A for the one before, D for the next. If you like, the video waits while you point at the subtitles.

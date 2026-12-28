@@ -1,6 +1,6 @@
 // Isolated world: the subtitle overlay. It shows the sentence that is being said. Words above the learner's level get their
-// reading above and their meaning below, a click on a word explains it, and YouTube's English line shows on hover, on pause
-// or always. The line rests low, goes up when YouTube shows its controls, and can be dragged. S says the sentence again, and
+// reading above and their meaning below, pointing at such a word or clicking any explains it, and YouTube's English line shows
+// on hover, on pause or always. The line rests low, goes up when YouTube shows its controls, and can be dragged. S says the sentence again, and
 // the video can wait while the mouse rests on it. How it all looks is in ../look.css.
 import jlpt from "../data/jlpt-kanji.json";
 import {
@@ -161,6 +161,29 @@ function waiting(wrap: HTMLElement): void {
   });
 }
 
+/** Resting on a word with a mark opens its window, and the video plays on. It starts with a real movement, as above. */
+function pointable(b: HTMLElement, u: Unit): void {
+  b.addEventListener("pointermove", () => {
+    if (b === picked) clearTimeout(away);
+    if (kept || shown === "level" || b === picked || b === aimed) return; // the window of a click, or the first question, stays
+    aimed = b;
+    clearTimeout(aim);
+    aim = window.setTimeout(() => explain(b, u, false), 200);
+  });
+  b.addEventListener("pointerdown", () => clearTimeout(aim)); // a drag
+  b.addEventListener("pointerleave", () => {
+    clearTimeout(aim);
+    aimed = undefined;
+    left();
+  });
+}
+
+/** Off the word or its window: there's time to get from one to the other. */
+function left(): void {
+  clearTimeout(away);
+  if (picked && !kept) away = window.setTimeout(unpick, 300);
+}
+
 const place = (box: HTMLElement) => box.style.setProperty("--place", `${prefs.place * 100}cqh`);
 
 function makeOverlay() {
@@ -169,6 +192,8 @@ function makeOverlay() {
   const popup = el("div", "ct-pop");
   popup.hidden = true;
   popup.setAttribute("aria-live", "polite");
+  popup.addEventListener("pointerenter", () => clearTimeout(away));
+  popup.addEventListener("pointerleave", left);
   const english = el("div", "ct-en");
   const again = button("ct-again", () => replay(0), "↺");
   again.title = "Hear it again (S). One sentence back: A. One forward: D.";
@@ -183,7 +208,8 @@ function makeOverlay() {
   draggable(wrap, box);
   waiting(wrap);
   new ResizeObserver(() => { // the text grows with the player
-    spread(line);
+    for (const row of line.children) spread(row as HTMLElement);
+    stand();
     translated = undefined; // more or less English fits now
   }).observe(box);
   // Keep clicks and keys inside the overlay away from YouTube's player (play/pause, fullscreen, shortcuts, double speed while the button is held).
@@ -195,13 +221,19 @@ function makeOverlay() {
   return { box, wrap, line, popup, english, menu };
 }
 
-/** A meaning may hang over the words next to its own. Where two would touch, or one would leave the box, their words move apart. */
+/**
+ * A meaning may hang over the words next to its own. Where two would touch, or one would leave the box, their words move apart.
+ * Where the text needs two rows, the box becomes as narrow as they are. In one row the letters stand in the middle: where a wide
+ * meaning, or the empty half of 。 or 「, makes one end emptier, the other side gets as much air.
+ * shortcut: not in two rows, where a wide meaning still moves its row a bit. Worth it if someone notices.
+ */
 function spread(line: HTMLElement): void {
-  const means = [...line.querySelectorAll<HTMLElement>(".ct-mean")], words = means.map((m) => m.parentElement!);
+  const text = line.firstElementChild!, means = [...line.querySelectorAll<HTMLElement>(".ct-mean")], words = means.map((m) => m.parentElement!);
+  line.style.width = line.style.padding = "";
   for (const w of words) w.style.margin = "";
   const at = (e: Element) => e.getBoundingClientRect(), side = parseFloat(getComputedStyle(line).paddingLeft);
   // Measured from the text in the word's row, not from the box: that one also grows with the English line.
-  const row = (w: Element) => [...w.closest(".ct-jp > span")!.getClientRects()].find((r) => r.top >= at(w).top && r.bottom <= at(w).bottom) ?? at(line);
+  const row = (w: Element) => [...text.getClientRects()].find((r) => r.top >= at(w).top && r.bottom <= at(w).bottom) ?? at(line);
   const beside = (i: number) => !!words[i - 1] && !!words[i] && Math.abs(at(words[i - 1]!).top - at(words[i]!).top) < 9; // in the same row
   means.forEach((m, i) => {
     const from = beside(i) ? at(means[i - 1]!).right : row(words[i]!).left - side;
@@ -210,6 +242,16 @@ function spread(line: HTMLElement): void {
   means.forEach((m, i) => {
     if (!beside(i + 1)) words[i]!.style.marginRight = `${Math.max(0, at(m).right - row(words[i]!).right - side)}px`;
   });
+  const rows = [...text.getClientRects()], tops = new Set(rows.map((r) => Math.round(r.bottom)));
+  if (tops.size > 1) line.style.width = `${Math.ceil(Math.max(...rows.map((r) => r.right - r.left))) + 1 + 2 * side}px`;
+  else {
+    const half = parseFloat(getComputedStyle(line).fontSize) / 2, said = text.textContent!, first = words[0], last = words.at(-1);
+    let left = /^[「『（【〈《]/.test(said) ? half : 0, right = /[。、，．」』）】〉》]$/.test(said) ? half : 0; // the empty space at each end
+    if (first && said.startsWith(first.textContent!)) left += parseFloat(first.style.marginLeft);
+    if (last && said.endsWith(last.textContent!)) right += parseFloat(last.style.marginRight) || 0;
+    const room = Math.max(0, 0.9 * ui!.box.clientWidth - at(text).width - 2 * side - 1); // another row would be worse
+    line.style[right > left ? "paddingLeft" : "paddingRight"] = `${side + Math.min(Math.abs(right - left), room)}px`;
+  }
 }
 
 const pen = document.createElement("canvas").getContext("2d")!; // measures the English, also while nobody sees it
@@ -228,6 +270,10 @@ let drawn = ""; // …with which version of the words and marks
 let translated: Line[] | undefined; // the English its translation was taken from
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: HTMLElement | undefined; // the word whose popup is open
+let kept = false; // …by a click, so it stays until the video plays on
+let aimed: HTMLElement | undefined; // the marked word under the mouse
+let aim = 0; // the timer that opens its window
+let away = 0; // …and the one that closes it
 let resume = false; // we paused the video, for a popup or a resting mouse, so we also start it again
 let rest = 0; // the timer that pauses it, set once while the mouse is on the line
 let stopped = false; // …for the level question, which does it only once
@@ -239,10 +285,13 @@ function spelled(u: Unit): (Node | string)[] {
   // In 目を覚ます, a learner may know 目 but not 覚.
   const hard = (s: string, r: string) => r && (me.unknown.has(u.l) || needsHelp({ ...u, s, r, l: s }, me, levels));
   const text = furigana(u.s, u.r).map(([s, r]) => (hard(s, r) ? el("ruby", "", s, el("rt", "", r)) : s));
-  if (help === "reading" || !prefs.meanings) return [el("span", "", ...text)];
-  const meaning = el("span", "ct-mean", shortMeaning(u));
+  const means = help === "both" && shortMeaning(u);
+  if (!means) return [el("span", "", ...text)];
+  const marked = el("span", "ct-new", ...text);
+  if (!prefs.meanings) return [marked];
+  const meaning = el("span", "ct-mean", means);
   meaning.lang = "en";
-  return [el("span", "", ...text), meaning];
+  return [marked, meaning];
 }
 
 function lineNodes(line: JpLine): (Node | string)[] {
@@ -251,8 +300,9 @@ function lineNodes(line: JpLine): (Node | string)[] {
   for (const u of line.units) {
     const before = nodes.at(-1);
     if (canLookUp(u)) {
-      const parts = spelled(u);
-      nodes.push(button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, u), ...parts));
+      const parts = spelled(u), word = button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, u, true), ...parts);
+      if (word.querySelector(".ct-new")) pointable(word, u);
+      nodes.push(word);
     } else if (before instanceof HTMLElement && /^[、。，．…！？!?」』）)]/.test(u.s)) {
       nodes.splice(-1, 1, el("span", "ct-keep", before, u.s)); // or a new row could start with 。
     } else nodes.push(u.s);
@@ -264,12 +314,31 @@ function openPopup(what: string, ...nodes: (Node | string)[]): void {
   shown = what;
   ui!.popup.replaceChildren(...nodes);
   ui!.popup.hidden = !what;
+  stand();
+}
+
+/** Puts the window right above the line, over its word, but always inside the player. */
+function stand(): void {
+  if (!ui || ui.popup.hidden) return;
+  const old = ui.line.children.length > 1 && !ui.line.lastElementChild!.contains(picked ?? null) ? (ui.line.firstElementChild as HTMLElement).offsetHeight : 0;
+  const middle = (e: Element) => e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2;
+  const room = (ui.box.clientWidth - ui.popup.offsetWidth) / 2 - 12, by = picked ? middle(picked) - middle(ui.box) : 0;
+  ui.popup.style.cssText = `left: ${Math.max(-room, Math.min(room, by))}px; margin-bottom: ${old + 6}px`;
 }
 
 function closePopup(): void {
+  clearTimeout(aim);
+  clearTimeout(away);
   picked?.classList.remove("ct-picked");
   picked = undefined;
+  kept = false;
   if (ui) openPopup("");
+}
+
+/** Closes the word's window. The video plays on if we had stopped it. */
+function unpick(): void {
+  closePopup();
+  if (!prefs.waits || !ui!.wrap.matches(":hover")) playOn(); // or it waits until the mouse leaves the line
 }
 
 function pause(video: HTMLVideoElement): void {
@@ -284,14 +353,11 @@ function playOn(): void {
   if (now && resume) play(now.video);
 }
 
-/** Closes the word's window or the settings, if one is open. The video plays on if the window had stopped it. */
+/** Closes the word's window or the settings. Was one of them opened by a click? */
 function close(): boolean {
-  const open = !!picked || !!ui?.menu.open;
+  const open = kept || !!ui?.menu.open;
   if (ui) ui.menu.open = false;
-  if (picked) {
-    closePopup();
-    if (!prefs.waits || !ui!.wrap.matches(":hover")) playOn(); // or it waits until the mouse leaves the line
-  }
+  if (picked) unpick();
   return open;
 }
 
@@ -326,12 +392,12 @@ for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]
   }, true);
 }
 
-/** A click on a word: pause, and show what it means. */
-function explain(b: HTMLElement, u: Unit): void {
+/** Shows what a word means. A click also pauses, and keeps the window open. */
+function explain(b: HTMLElement, u: Unit, click: boolean): void {
   if (!now) return;
   closePopup();
-  pause(now.video);
-  picked = b;
+  if (click) pause(now.video);
+  [picked, kept] = [b, click];
   b.classList.add("ct-picked");
   openPopup("word", ...wordNodes(u));
 }
@@ -419,25 +485,22 @@ function frame(): void {
     const was = (l?: Line) => drawn.startsWith(`${track}|${l?.start}|`); // the newest one until now
     const another = !was(line), rises = old && was(old); // or it's the same one again, with its meanings
     if (!old && drawn.startsWith(only)) { // just the old one goes: someone may be clicking on the other
-      while (ui.line.childNodes.length > 1) ui.line.firstChild!.remove();
-    } else {
-      const [text, above] = [line, old].map((l) => l && el("span", l.end > t ? "" : "ct-old", ...lineNodes(l)));
-      ui.line.replaceChildren(...(above ? [above, el("br", "")] : []), ...(text ? [text] : []));
-    }
+      ui.line.firstChild!.remove();
+    } else ui.line.replaceChildren(...[old, line].flatMap((l) => (l ? el("div", "ct-row", el("span", l.end > t ? "" : "ct-old", ...lineNodes(l))) : [])));
     drawn = key;
     ui.box.classList.toggle("ct-english", prefs.english);
     ui.box.classList.toggle("ct-bare", !prefs.meanings);
     place(ui.box);
-    spread(ui.line);
-    if (another) ui.line.lastElementChild?.animate({ opacity: [0, 1] }, 100);
-    if (rises && !matchMedia("(prefers-reduced-motion: reduce)").matches) ui.line.firstElementChild!.animate({ top: ["1lh", "0"] }, 150); // from where it was
+    for (const row of ui.line.children) spread(row as HTMLElement);
+    if (another) ui.line.lastElementChild?.firstElementChild!.animate({ opacity: [0, 1] }, 100);
+    if (rises && !matchMedia("(prefers-reduced-motion: reduce)").matches) ui.line.firstElementChild!.animate({ translate: ["-50% 100%", "-50%"] }, 150); // from where it was
     show({ ...prefs, ...(answered && { level: me.level }) });
     look(line);
     look(old); // new here after a jump
     look(lines.find((l) => l.start > (line?.start ?? t)));
   }
-  ui.line.firstElementChild?.classList.toggle("ct-old", !!old && t >= old.end); // two speakers at once are both bright
-  if (picked && (!video.paused || !picked.isConnected)) closePopup(); // not connected: redrawn, for another line, setting or mark
+  ui.line.querySelector(".ct-row > span")?.classList.toggle("ct-old", !!old && t >= old.end); // two speakers at once are both bright
+  if (picked && ((kept && !video.paused) || !picked.isConnected)) closePopup(); // not connected: redrawn, for another line, setting or mark
   if (!picked) {
     const want = !line ? "" : !connected() ? "refresh" : loaded && !answered && line.units ? "level" : "";
     if (want === "level" && !stopped) {
