@@ -1,5 +1,5 @@
 // Makes the icons (from icons/icon.svg) and the Chrome Web Store pictures (docs/store/). The pictures show the real overlay
-// on a drawn scene, never someone else's video. Run it after `npm run build` when the overlay looks different.
+// on a drawn scene, never someone else's video. The README shows them too. Run it after `npm run build` when the overlay looks different.
 const { chromium } = require("playwright");
 const { mkdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
@@ -53,6 +53,11 @@ async function pictures(context) {
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   await worker.evaluate(() => chrome.storage.local.set({ level: 5 }));
+  const settings = await context.newPage(); // for the README, not for the store
+  await settings.goto(await worker.evaluate(() => chrome.action.getPopup({})));
+  await settings.locator("[name=level][aria-pressed=true]").waitFor();
+  await settings.locator("body").screenshot({ path: path.join(out, "settings.png"), animations: "disabled" });
+  await settings.close();
   const p = await context.newPage();
   await p.goto("https://www.youtube.com/watch?v=first");
   await p.addStyleTag({ content: `#movie_player { width: 640px; height: 400px; aspect-ratio: auto; background: none; } video, .ytp-chrome-bottom, .ytp-caption-window-container, .ytp-cards-button { opacity: 0; } #scene > svg { position: absolute; width: 100%; height: 100%; } #ct-box { --low: 40px !important; }` }); // one place, whether the controls show or not
