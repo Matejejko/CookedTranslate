@@ -56,8 +56,8 @@
 #ct-box rt { font-size: max(9px, 0.5em); line-height: 1; color: var(--reading); }
 #ct-box .ct-word { all: unset; cursor: pointer; border-radius: 3px; }
 #ct-box .ct-word:hover { background: rgb(249 115 22 / 0.28); }
-/* The light mark: point here for more. It ends 1px before the word does, so two of them stay apart, and it takes no room. */
-#ct-box .ct-new { background: repeating-linear-gradient(90deg, var(--ink-2) 0 1px, transparent 1px 3px) 1px 100% / calc(100% - 2px) 1px no-repeat; }
+/* Dots: this word can be pressed. They end a little before the word does, so two words stay apart, and take no room. */
+#ct-box .ct-dots { background: repeating-linear-gradient(90deg, var(--ink-2) 0 1px, transparent 1px 3px) 0.12em 100% / calc(100% - 0.24em) 1px no-repeat; }
 /* A meaning takes no room: it hangs over the words next to its own, and spread() in content.ts moves them apart where two would touch. */
 #ct-box .ct-help { display: inline-block; position: relative; }
 #ct-box .ct-mean { position: absolute; bottom: 0; left: 50%; translate: -50%; box-sizing: border-box; width: max-content; max-width: max(11em, 100%); padding: 0 0.3em;

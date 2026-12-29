@@ -235,7 +235,7 @@ async function oneVideo(context, shots) {
   await seek(1, "試");
   await soon("試合 has its reading and meaning", () => match.textContent(), "試合しあいmatch");
   check((await word("昨").textContent()) === "昨日きのう", "昨日, an easy word with a harder kanji, has only its reading", await word("昨").textContent());
-  check((await word("一人").locator("*").count()) === 0, "一人, with easy kanji, has none");
+  check((await word("一人").textContent()) === "一人", "一人, with easy kanji, has none");
   await seek(34, "ぐっすり");
   check((await word("ぐっすり").textContent()) === "ぐっすりsound asleep", "ぐっすり, a harder word without kanji, has its meaning", await word("ぐっすり").textContent());
   await seek(47, "判明");
@@ -978,9 +978,11 @@ async function pointing(context) {
   const { p, line, popup, word, paused, seek } = await open(context);
   await p.evaluate(() => { endAd(); const video = document.querySelector("video"); video.playbackRate = 0.1; return video.play(); }); // it plays, but the line stays
   await seek(1, "試");
-  const marked = () => p.locator("#ct-box .ct-word:has(.ct-new)").evaluateAll((all) => all.map((b) => b.textContent.slice(0, 2)).join());
+  const dots = () => p.locator("#ct-box .ct-dots").evaluateAll((all) => all.map((e) => `${e.closest(".ct-word") ? "" : "not a word: "}${e.textContent.slice(0, 2)}`).join());
+  const helped = () => p.locator("#ct-box .ct-word:has(rt)").evaluateAll((all) => all.map((b) => b.textContent.slice(0, 2)).join());
   const away = () => p.mouse.move(300, 200), wait = (ms) => p.waitForTimeout(ms), state = async () => `${await popup.isVisible()} ${await paused()}`; // is the window open, does the video wait
-  await soon("only a word with a translation has a mark", marked, "試合");
+  await soon("(one word has help)", helped, "昨日,試合");
+  check((await dots()) === "昨日,一人,試合,見に", "every word that can be pressed has dots, and nothing else", await dots());
   await away();
   await wait(500); // the line goes up when the controls show
   await word("試").hover();
@@ -999,9 +1001,15 @@ async function pointing(context) {
   await away();
   await wait(150);
   check((await state()) === "false false", "only crossing a word opens nothing", await state());
-  await word("行っ").hover();
-  await wait(500);
-  check((await state()) === "false false", "a word without a mark needs a click", await state());
+  await word("見").hover();
+  await soon("a word without help opens its window, too", state, "true false");
+  await popup.getByText("Help me with this word").click();
+  await soon("…and gets help from there, without a pause", async () => `${await helped()} ${await state()} ${(await stored()).unknown}`, "昨日,試合,見み false false 見に行く");
+  await word("見").hover();
+  await popup.getByText("I know this word").click();
+  await soon("…and loses it again, but not its dots", async () => `${await helped()} ${await dots()} ${await state()}`, "昨日,試合 昨日,一人,試合,見に false false");
+  await away();
+  await wait(300);
 
   await word("試").hover();
   await popup.waitFor();
@@ -1009,12 +1017,12 @@ async function pointing(context) {
   await away();
   await wait(600);
   check((await state()) === "true true", "a click pauses, and keeps the window open", await state());
-  await save({ level: 6 }); // marks on every word
-  await soon("(more marks)", marked, "昨日,一人,試合,見み");
+  await save({ level: 6 });
+  await soon("(help on more words)", helped, "昨日,一人,試合");
   await word("試").click();
   await word("一").hover();
   await wait(600);
-  check((await popup.textContent()).startsWith("試合"), "…also when the mouse rests on another marked word", await popup.textContent());
+  check((await popup.textContent()).startsWith("試合"), "…also when the mouse rests on another word", await popup.textContent());
   await p.keyboard.press("Escape");
   await soon("Esc closes it, and the video plays on", state, "false false");
 
@@ -1032,7 +1040,7 @@ async function pointing(context) {
   await away();
 
   await save({ waits: true, level: 5 });
-  await soon("(one mark)", marked, "試合");
+  await soon("(help on one word again)", helped, "昨日,試合");
   await word("試").hover();
   await soon("a video that waits does so with the window, too", state, "true true");
   const now = await popup.boundingBox();
@@ -1042,7 +1050,7 @@ async function pointing(context) {
   await away();
   await soon("…and plays on after it", state, "false false");
   await save({ waits: false, meanings: false });
-  await soon("without the meanings the mark is still there", async () => `${await marked()} ${await line.locator(".ct-mean").count()}`, "試合 0");
+  await soon("without the meanings the dots are still there", async () => `${await dots()} ${await line.locator(".ct-mean").count()}`, "昨日,一人,試合,見に 0");
   await word("試").hover();
   await soon("…and opens the window", state, "true false");
   await p.evaluate(() => { document.querySelector("video").currentTime = 10; });
@@ -1052,7 +1060,7 @@ async function pointing(context) {
   await seek(1, "試");
   await word("試").hover();
   await popup.getByText("I know this word").click();
-  await soon("a word marked as known there loses its mark, and nothing pauses", async () => `${await marked()} ${await state()} ${(await stored()).known}`, " false false 試合");
+  await soon("a word marked as known there loses its help, and nothing pauses", async () => `${await helped()} ${await state()} ${(await stored()).known}`, "昨日 false false 見に行く,試合");
 }
 
 async function placeAndFullscreen(context) {

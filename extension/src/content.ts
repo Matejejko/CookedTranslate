@@ -161,7 +161,7 @@ function waiting(wrap: HTMLElement): void {
   });
 }
 
-/** Resting on a word with a mark opens its window, and the video plays on. It starts with a real movement, as above. */
+/** Resting on a word opens its window, and the video plays on. It starts with a real movement, as above. */
 function pointable(b: HTMLElement, u: Unit): void {
   b.addEventListener("pointermove", () => {
     if (b === picked) clearTimeout(away);
@@ -271,27 +271,25 @@ let translated: Line[] | undefined; // the English its translation was taken fro
 let shown = ""; // what the popup shows: "word", "level", "refresh" or nothing
 let picked: HTMLElement | undefined; // the word whose popup is open
 let kept = false; // …by a click, so it stays until the video plays on
-let aimed: HTMLElement | undefined; // the marked word under the mouse
+let aimed: HTMLElement | undefined; // the word under the mouse
 let aim = 0; // the timer that opens its window
 let away = 0; // …and the one that closes it
 let resume = false; // we paused the video, for a popup or a resting mouse, so we also start it again
 let rest = 0; // the timer that pauses it, set once while the mouse is on the line
 let stopped = false; // …for the level question, which does it only once
 
-/** The word as written. When the learner needs help: the reading over its kanji, and the meaning under it if the word is new, too. */
+/** The word as written, with dots under it: it can be pressed. When the learner needs help: the reading over its kanji, and the meaning under it if the word is new, too. */
 function spelled(u: Unit): (Node | string)[] {
   const help = needsHelp(u, me, levels);
-  if (!help) return [u.s];
+  if (!help) return [el("span", "ct-dots", u.s)];
   // In 目を覚ます, a learner may know 目 but not 覚.
   const hard = (s: string, r: string) => r && (me.unknown.has(u.l) || needsHelp({ ...u, s, r, l: s }, me, levels));
   const text = furigana(u.s, u.r).map(([s, r]) => (hard(s, r) ? el("ruby", "", s, el("rt", "", r)) : s));
-  const means = help === "both" && shortMeaning(u);
-  if (!means) return [el("span", "", ...text)];
-  const marked = el("span", "ct-new", ...text);
-  if (!prefs.meanings) return [marked];
+  const word = el("span", "ct-dots", ...text), means = help === "both" && prefs.meanings && shortMeaning(u);
+  if (!means) return [word];
   const meaning = el("span", "ct-mean", means);
   meaning.lang = "en";
-  return [marked, meaning];
+  return [word, meaning];
 }
 
 function lineNodes(line: JpLine): (Node | string)[] {
@@ -301,7 +299,7 @@ function lineNodes(line: JpLine): (Node | string)[] {
     const before = nodes.at(-1);
     if (canLookUp(u)) {
       const parts = spelled(u), word = button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, u, true), ...parts);
-      if (word.querySelector(".ct-new")) pointable(word, u);
+      pointable(word, u);
       nodes.push(word);
     } else if (before instanceof HTMLElement && /^[、。，．…！？!?」』）)]/.test(u.s)) {
       nodes.splice(-1, 1, el("span", "ct-keep", before, u.s)); // or a new row could start with 。
@@ -436,7 +434,7 @@ function wordNodes(u: Unit): Node[] {
 /** The one question at the first start. */
 const levelNodes = (): Node[] => [
   setting("level"),
-  el("div", "ct-note", "Pick the hardest group you know. Harder words then show their reading and meaning. You can change this later with 火 at the top right of the video."),
+  el("div", "ct-note", "Pick the hardest group you know. Harder words get help. That's only a start: point at a word you know and press “I know this word”. Change your level later with 火 at the top right of the video."),
 ];
 
 function frame(): void {
