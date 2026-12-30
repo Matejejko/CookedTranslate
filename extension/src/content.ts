@@ -7,6 +7,7 @@ import {
   canLookUp,
   englishFor,
   furigana,
+  isLoanword,
   jumpTo,
   kanjiLevels,
   linesAt,
@@ -419,15 +420,17 @@ function wordNodes(u: Unit): Node[] {
     };
     foot.append(button("ct-mark", mark, needsHelp(u, me, levels) ? "I know this word" : "Help me with this word"));
   }
-  const credit = el("a", "ct-credit", "JMdict");
-  credit.href = "https://www.edrdg.org/edrdg/licence.html";
+  const loan = !!best && isLoanword(best.id), credit = el("a", "ct-credit", loan ? "UniDic" : "JMdict");
+  credit.href = loan ? "https://clrd.ninjal.ac.jp/unidic/" : "https://www.edrdg.org/edrdg/licence.html";
   credit.target = "_blank";
   credit.rel = "noopener";
-  credit.title = "Meanings from JMdict, © EDRDG, used under its licence";
+  credit.title = loan ? "The English word it comes from, by UniDic, © NINJAL" : "Meanings from JMdict, © EDRDG, used under its licence";
   foot.append(credit);
 
-  if (!best || !meaning) // a name: what we know is how it's read
-    return [title(u.s, u.r), el("div", "", best ? "Probably a name. As a word:" : "Not in the dictionary. Maybe a name?"), ...u.entries.map(also), foot];
+  if (!best || !meaning) { // a name: what we know is how it's read. If it's a word too, the kind of name is wrong too often to say
+    const what = best ? "Probably a name. As a word:" : u.name ? `Probably ${u.name}.` : "Not in the dictionary. Maybe a name?";
+    return [title(u.s, u.r), el("div", "", what), ...u.entries.map(also), foot];
+  }
   return [title(best.w, best.r), el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))), ...others.map(also), foot];
 }
 

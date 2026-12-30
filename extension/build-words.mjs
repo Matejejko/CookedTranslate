@@ -54,6 +54,13 @@ for (const { cells: [reading, forms, flags] } of rows) for (const form of forms.
   if (level && !levels.has(entry(flags))) levels.set(entry(flags), level);
 }
 
+// Loanwords that JMdict doesn't have (パノラミック), each an entry of its own with the English word it comes from. Not if JMdict
+// has the same word in hiragana: then it's another word.
+const inKana = new Set(rows.flatMap(({ cells: [reading, forms] }) => [reading, ...forms.split("|")].map(toHiragana)));
+const loans = readFileSync(new URL("data/loanwords.txt", import.meta.url), "utf8").split("\n").filter((x) => x && !x.startsWith("#")).map((x) => x.split(/ (.*)/))
+  .filter(([word]) => !inKana.has(toHiragana(word)));
+for (const [word, english] of loans) rows.push({ cells: [word, "", `#u:${word}`, `¦${english.replaceAll("/", "¦")}`] });
+
 const files = Array.from({ length: 256 }, () => new Set());
 for (const { cells: [reading, forms, flags, ...senses] } of rows) {
   const level = levels.get(entry(flags)), row = [reading, forms, level ? `${flags}#${level}` : flags, ...senses].join("\t");
@@ -61,4 +68,7 @@ for (const { cells: [reading, forms, flags, ...senses] } of rows) {
 }
 mkdirSync(to, { recursive: true });
 files.forEach((lines, n) => writeFileSync(new URL(`${n}.gz`, to), gzipSync([...lines].join("\n"))));
-console.log(`dictionary: ${rows.length} rows in ${files.length} files`);
+// All words in katakana, to cut パノラミックビュー into two of them.
+const katakana = new Set(rows.flatMap(({ cells: [reading, forms] }) => [reading, ...forms.split("|")]).filter((word) => /^[ァ-ヶー]{3,}$/.test(word)));
+writeFileSync(new URL("../katakana.gz", to), gzipSync([...katakana].join("\n")));
+console.log(`dictionary: ${rows.length} rows in ${files.length} files, ${loans.length} of them loanwords, ${katakana.size} words in katakana`);

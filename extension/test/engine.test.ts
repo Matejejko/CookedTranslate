@@ -12,6 +12,7 @@ import {
   linesAt,
   needsHelp,
   parseJson3,
+  reader,
   SAMPLES,
   sentences,
   shortMeaning,
@@ -154,6 +155,11 @@ describe("sentences", () => {
       }),
     });
 
+  it("starts no line inside a katakana word that it cut into known ones", () => {
+    const line = { start: 0, end: 20, text: "メニュー".repeat(10) }, unknown = (text: string) => [{ surface_form: text, basic_form: "*", pos: "名詞", pos_detail_1: "一般", pos_detail_2: "*" }];
+    const cut = sentences([line], true, unknown, new Set(["メニュー"]));
+    expect(cut.map((l) => [l.text, l.words.length])).toEqual([[line.text, 10]]);
+  });
   it("shows each automatic sentence from its first word, wherever the rows break", () => {
     const rows = parseJson3(file({ 今日: 0, は: 300, 駅: 600, です: 1200, 明: 2500 }, { 日: 2700, "は ": 3000, 山: 3400, です: 4000 }), true);
     expect(rows.map((r) => [r.start, r.end])).toEqual([[0, 2.7], [2.7, 7.7]]); // the first row ends where the second begins
@@ -450,6 +456,49 @@ describe("tokensOf", () => {
   });
 });
 
+describe("reader", () => {
+  const known = new Set(["ダンス", "プリン", "ストン", "カメラ", "メニュー", "パノラミック", "ビュー", "ハード", "ディス", "クランプ", "ハードディスク", "ランプ"]);
+  /** The text goes to the tokenizer as `asked`. It gives these tokens: "surface dictionary-form", or no form if it doesn't know the word. */
+  const read = (text: string, ...tokens: string[]) => {
+    let asked = "";
+    const got = reader((x) => {
+      asked = x;
+      return tokens.map((t) => ({ surface_form: t.split(" ")[0]!, basic_form: t.split(" ")[1] ?? "*", pos: "名詞", pos_detail_1: "一般", pos_detail_2: "*" }));
+    }, known)(text);
+    return [asked, ...got.map((t) => `${t.surface_form}${t.basic_form === "*" ? "" : ` ${t.basic_form}`}${t.part ? " +" : ""}`)];
+  };
+  it("reads 1つ as １つ, and gives the line its own digit back", () => {
+    expect(read("1つと2つ目", "１つ １つ", "と と", "２つ目 ２つ目")).toEqual(["１つと２つ目", "1つ １つ", "と と", "2つ目 ２つ目"]);
+  });
+  it("leaves other numbers alone", () => {
+    for (const text of ["21つ", "0.1つ", "２1つ", "1人", "つ1"]) expect(read(text)).toEqual([text]);
+  });
+  it("cuts unknown katakana into the fewest known words", () => {
+    expect(read("パノラミックビュー", "パノラミックビュー")).toEqual(["パノラミックビュー", "パノラミック", "ビュー +"]);
+    expect(read("カメラメニューダンス", "カメラメニューダンス").slice(1)).toEqual(["カメラ", "メニュー +", "ダンス +"]);
+    expect(read("ハードディスクランプ", "ハードディスクランプ").slice(1)).toEqual(["ハードディスク", "ランプ +"]); // not ハード, ディス, クランプ
+  });
+  it("leaves katakana whole if the tokenizer or the dictionary knows it, if a part is unknown, or if chance could be at work", () => {
+    expect(read("ダンスメニュー", "ダンスメニュー ダンスメニュー").slice(1)).toEqual(["ダンスメニュー ダンスメニュー"]);
+    for (const text of ["パノラミック", "ダンスホホホ", "プリンストン", "メニューフフフ"]) expect(read(text, text).slice(1)).toEqual([text]);
+    known.add("フフフ");
+    expect(read("メニューフフフ", "メニューフフフ").slice(1)).toEqual(["メニューフフフ"]); // laughter
+  });
+  it("takes off a ー or ・ that isn't part of the word", () => {
+    expect(read("ーカメラ・", "ーカメラ・").slice(1)).toEqual(["ー", "カメラ +", "・ +"]);
+    expect(read("ーーー", "ーーー").slice(1)).toEqual(["ーーー"]);
+    expect(read("カメラ・ダンス", "カメラ・ダンス").slice(1)).toEqual(["カメラ・ダンス"]); // often a name
+  });
+  it("reads ・ for emoji, also next to a 1つ", () => {
+    expect(read("🎉1つ", "・ ・", "１つ １つ")).toEqual(["・１つ", "🎉 🎉", "1つ １つ"]);
+  });
+  it("takes no time for a text that is all katakana", () => {
+    const long = "メニュー".repeat(5000), t = Date.now();
+    expect(read(long, long).length).toBe(5001);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
 describe("toWord", () => {
   const token = (surface_form: string, basic_form: string, reading?: string, pos = "名詞", pos_detail_1 = "一般", pos_detail_2 = "*") =>
     toWord({ surface_form, basic_form, reading, pos, pos_detail_1, pos_detail_2 });
@@ -461,6 +510,10 @@ describe("toWord", () => {
   it("treats kuromoji's * and a missing reading as no value", () => {
     expect(token("鬱陶", "*", "*")).toEqual(word("鬱陶", ""));
     expect(token("鬱陶", "*")).toEqual(word("鬱陶", ""));
+  });
+  it("reads 1つ, although it has no kanji", () => {
+    expect(token("1つ", "１つ", "ヒトツ").r).toBe("ひとつ");
+    expect(token("あつ", "あつ", "アツ").r).toBe("");
   });
   it("flags numbers and counters", () => {
     expect(token("一", "一", "イチ", "名詞", "数").num).toBe(true);
@@ -564,6 +617,32 @@ describe("toWords", () => {
   });
 });
 
+describe("the kind of a name", () => {
+  const kind = (...tokens: string[]) =>
+    toWords(tokens.map((x) => {
+      const [surface_form = "", pos_detail_1 = "", pos_detail_2 = "*", pos_detail_3 = "*", basic_form = surface_form] = x.split(" ");
+      return { surface_form, basic_form, reading: "*", pos: "名詞", pos_detail_1, pos_detail_2, pos_detail_3 };
+    }))[0]!.name;
+  it("comes from the tokenizer", () => {
+    expect(kind("田中 固有名詞 人名 姓")).toBe("a family name");
+    expect(kind("裕子 固有名詞 人名 名")).toBe("a first name");
+    expect(kind("清浦 固有名詞 人名 一般")).toBe("a person's name");
+    expect(kind("新宿 固有名詞 地域 一般")).toBe("a place name");
+  });
+  it("is corrected by the ending behind it", () => {
+    expect(kind("竈門 固有名詞 地域 一般", "さん 接尾 人名")).toBe("a person's name");
+    expect(kind("村山 固有名詞 人名 姓", "市 接尾 地域")).toBe("a place name");
+    expect(kind("田中 固有名詞 人名 姓", "さん 接尾 人名")).toBe("a family name");
+    expect(kind("田中 固有名詞 人名 姓", "中 接尾 副詞可能")).toBe("a family name");
+  });
+  it("stays unsaid where it would be a guess", () => {
+    expect(kind("絶対 一般")).toBeUndefined(); // no name
+    expect(kind("浜頓別 固有名詞 組織")).toBeUndefined();
+    expect(kind("進 固有名詞 人名 名")).toBeUndefined(); // half of 進次郎
+    expect(kind("ブーバー 固有名詞 地域 一般 *")).toBeUndefined(); // unknown to the tokenizer
+  });
+});
+
 describe("canLookUp", () => {
   it("takes content words and anything with kanji, but not grammar in kana, symbols or Latin text", () => {
     const yes = [word("行っ", "いっ", "行く", "動詞"), word("ちょっと", "", "ちょっと", "副詞"), word("し", "", "する", "動詞")];
@@ -601,11 +680,34 @@ describe("findEntries", () => {
     "どう\t堂\tC~n18#v5mw\t¦temple¦shrine\t¦hall\t¦company\tarch¦front room",
     "にほん\t日本\tC~ms25#xx86\t¦Japan",
     "にっぽん\t日本\tC~ms25#xx86\t¦Japan",
+    "ひとつ\t一つ|１つ\tC~ni01#ovp0#5\t¦one\t¦for one thing",
+    "もうひとつ\tもう一つ|もう１つ\tC#g00d\t¦another¦one more",
+    "ギュッと\t\tU#1h2a\ton-mim¦tightly¦firmly",
+    "ネット\t\tC~g#n377\t¦net",
+    "バンジー\t\t#u:バンジー\t¦bungee",
+    "スーパー\t\tC~ig#mv2u\tabbr¦supermarket\t¦super",
   ];
   const look = (...words: Word[]) => findEntries(rows, words, 0).map((e) => `${e.w}【${e.r}】${e.senses[0]!.join("; ")}`);
   const shi = word("し", "", "する", "動詞");
   const te = word("て", "", "て", "助詞");
 
+  it("finds 1つ, and what it's part of, under the wide digit", () => {
+    const one = word("1つ", "ひとつ", "１つ");
+    expect(look(one)).toEqual(["１つ【ひとつ】one"]);
+    expect(look(word("もう", "", "もう", "副詞"), one)[0]).toBe("もう１つ【もうひとつ】another; one more");
+  });
+  it("finds a sound without its と, but no other word that ends in ト", () => {
+    expect(look(word("ギュッ", ""))).toEqual(["【ギュッと】tightly; firmly"]);
+    expect(look(word("ネッ", ""))).toEqual([]);
+  });
+  it("finds a loanword only in katakana", () => {
+    expect(look(word("バンジー", ""))).toEqual(["【バンジー】bungee"]);
+    expect(look(word("ばんじー", ""))).toEqual([]);
+  });
+  it("knows that スーパーアリーナ is no supermarket", () => {
+    expect(look(word("スーパー", ""), word("アリーナ", ""))).toEqual(["【スーパー】super"]);
+    expect(look(word("スーパー", ""), word("で", "", "で", "助詞"))).toEqual(["【スーパー】supermarket"]);
+  });
   it("finds a conjugated verb by its dictionary form, and 来る although its kanji changes reading", () => {
     expect(look(word("行っ", "いっ", "行く", "動詞"))).toEqual(["行く【いく】to go; to move (towards)"]);
     expect(look(word("来", "き", "来る", "動詞"))[0]).toBe("来る【くる】to come (spatially or temporally); to approach");

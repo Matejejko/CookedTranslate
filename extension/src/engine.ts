@@ -232,6 +232,7 @@ export interface Word {
   p: string; // part of speech, as kuromoji names it; "人名" for people's names, "名" for what may be one, "副詞化" for the に of 非常に
   num: boolean; // number or counter: read one by one (一人 as いち + にん, not ひとり), so its reading isn't shown
   aux: boolean; // a name, an ending or a helper verb (食べて+いる): no word to learn if it's in kana
+  name?: string; // what kind of name it probably is: "a place name"
 }
 
 const KANJI = /\p{Script=Han}/u;
@@ -249,6 +250,7 @@ interface Token {
   pos_detail_2: string;
   pos_detail_3?: string;
   conjugated_form?: string;
+  part?: boolean; // it goes on from the token before it: ビュー in パノラミックビュー
 }
 
 /**
@@ -266,13 +268,62 @@ export function tokensOf(line: string, tokenize: (text: string) => Token[]): Tok
   return tokens;
 }
 
+/** 1つ -> １つ, "one": both dictionaries know these words only with a wide digit, and YouTube writes the others. Not in 21つ. */
+const wide = (s: string): string => s.replace(/(?<![\d０-９][.,]?)[1-9](?=つ)/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
+
+/**
+ * パノラミックビュー -> パノラミック, ビュー: the fewest known words that make up a katakana word nobody knows as a whole. They have
+ * 3 letters at least, and one of them 4: of those with only 3 each, a quarter was nonsense (プリン+ストン for Princeton).
+ */
+function pieces(s: string, known: Set<string>): string[] {
+  if (/([ァ-ヶ])\1\1/.test(s)) return [s]; // ウフフフフッ
+  const best: (string[] | undefined)[] = [[]]; // the pieces of its first 0, 1, 2… letters
+  for (let to = 3; to <= s.length; to++) {
+    for (let from = Math.max(0, to - 25); from <= to - 3; from++) {
+      const before = best[from], word = s.slice(from, to);
+      if (before && before.length + 1 < (best[to]?.length ?? Infinity) && known.has(word)) best[to] = [...before, word];
+    }
+  }
+  return best[s.length]?.some((word) => word.length > 3) ? best[s.length]! : [s];
+}
+
+/**
+ * The tokenizer, with help where it can't read. It loses the letters behind two emoji: 🇯🇵日本の旅 is 🇯🇵の旅 to it. So it gets a ・
+ * for everything that JavaScript counts as two letters, emoji and rare kanji, and a wide digit in 1つ, and its tokens get the
+ * line's own letters back. Katakana that it doesn't know is one token to it, however long, often with a ー or ・ that isn't
+ * part of the word. It's cut into words here.
+ * katakana: all words in katakana that the dictionary has.
+ */
+export const reader = (tokenize: (text: string) => Token[], katakana = new Set<string>()) => (text: string): Token[] => {
+  const all = [...text], plain = wide(all.map((c) => (c.length > 1 ? "・" : c)).join(""));
+  let at = 0;
+  return tokenize(plain).flatMap((t) => {
+    const s = all.slice(at, (at += t.surface_form.length)).join("");
+    if (t.basic_form === "*" && /^[ァ-ヶー・]+$/.test(s)) {
+      const words = s.split(/(^[ー・]+|・+$)/).filter(Boolean).flatMap((word) => pieces(word, katakana));
+      return words.map((word, i) => (i ? { ...t, surface_form: word, part: true } : { ...t, surface_form: word }));
+    }
+    return s === t.surface_form ? t : { ...t, surface_form: s, basic_form: t.surface_form.includes("・") ? s : t.basic_form };
+  });
+};
+
+// Without 組織, a company or a group: about half of those are something else.
+const NAME_KINDS: Record<string, string> = { 姓: "a family name", 名: "a first name", 人名: "a person's name", 地域: "a place name" };
+
+/** What kind of name token i is. The ending behind it knows better than the name itself: さん and 氏 follow people, 市 and 県 places. */
+function nameKind({ pos_detail_1, pos_detail_2, pos_detail_3 = "", basic_form, surface_form }: Token, next?: Token): string | undefined {
+  if (pos_detail_1 !== "固有名詞" || basic_form === "*" || surface_form.length < 2) return; // "*": a guess. And one kanji is often half a name
+  const ending = next?.pos_detail_1 === "接尾" && next.pos_detail_2 !== pos_detail_2 ? NAME_KINDS[next.pos_detail_2] : undefined;
+  return ending ?? NAME_KINDS[pos_detail_3] ?? NAME_KINDS[pos_detail_2];
+}
+
 /** kuromoji token -> Word. Its "*" means "no value". */
 export function toWord(t: Token): Word {
   const s = t.surface_form;
   const l = t.basic_form && t.basic_form !== "*" ? t.basic_form : s;
   return {
     s,
-    r: KANJI.test(s) && KANA.test(t.reading ?? "") ? toHiragana(t.reading!) : "",
+    r: (KANJI.test(s) || /^[1-9１-９]つ/.test(s)) && KANA.test(t.reading ?? "") ? toHiragana(t.reading!) : "",
     l,
     p: t.pos_detail_1 === "副詞化" ? "副詞化" : t.pos,
     num: t.pos_detail_1 === "数" || t.pos_detail_2 === "助数詞",
@@ -494,7 +545,8 @@ const told = ({ s, l }: Word): boolean => s in SAID || SAID_WHERE.some(([word]) 
 /** The tokens of one line -> its words. */
 export const toWords = (tokens: Token[]): Word[] =>
   tokens.map((t, i) => {
-    const w = toWord(t), before = tokens[i - 1];
+    const w = toWord(t), before = tokens[i - 1], name = nameKind(t, tokens[i + 1]);
+    if (name) w.name = name;
     // 森 is a name before さん or a first name, and a forest elsewhere.
     if (t.pos_detail_1 === "固有名詞" && !/^[達笑]$/.test(w.s) && [t, before, tokens[i + 1]].filter((x) => x?.pos_detail_2 === "人名").length > 1) w.p = "人名";
     else if (before?.pos_detail_2 === "人名" && KANJI.test(before.surface_form) && /^[里花恋人樹衣依子偉喜実利介志夢峰桜也蔵史斗紗心士臣香音]$/.test(w.s)) Object.assign(w, { p: "人名", r: "", aux: true }); // 朱瑛+里, 中島健+人: nobody knows how it's read
@@ -525,7 +577,7 @@ const sign = (t: Token): boolean => !/[\p{L}\p{N}]/u.test(t.surface_form) || t.s
 const leans = (k: Token[], i: number): boolean => {
   const { surface_form: s, pos, pos_detail_1 } = k[i]!;
   return (
-    sign(k[i]!) || /^(助詞|助動詞)$/.test(pos) || /^(非自立|接尾)$/.test(pos_detail_1) ||
+    k[i]!.part || sign(k[i]!) || /^(助詞|助動詞)$/.test(pos) || /^(非自立|接尾)$/.test(pos_detail_1) ||
     /^([ーっんぁぃぅぇぉゃゅょッンァィゥェォャュョ]|けれ?ども?$|[がで]$|とすれば$|通り$)/.test(s) ||
     /^([てで]\|(いただ|頂)け|(と|って)\|(言|い[うっいえ]|思|呼)|かも\|[し知]れ)/.test(`${k[i - 1]?.surface_form}|${s}`)
   );
@@ -561,20 +613,6 @@ function newSentence(k: Token[], i: number, pause: boolean): boolean {
   return pause || /^(でも|じゃあ)$/.test(next.surface_form) || /^(接続詞|感動詞|フィラー)$/.test(next.pos) || (tail !== "" && (tail !== "か" || last.surface_form === "う")); // not 行くか どうか
 }
 
-/**
- * The tokenizer loses the letters behind two emoji: 🇯🇵日本の旅 is 🇯🇵の旅 to it. So it reads ・ for everything that JavaScript
- * counts as two letters, emoji and rare kanji, and its tokens get them back.
- */
-const withEmoji = (tokenize: (text: string) => Token[]) => (text: string): Token[] => {
-  const all = [...text];
-  if (all.length === text.length) return tokenize(text);
-  let at = 0;
-  return tokenize(all.map((c) => (c.length > 1 ? "・" : c)).join("")).map((t) => {
-    const s = all.slice(at, (at += t.surface_form.length)).join("");
-    return s === t.surface_form ? t : { ...t, surface_form: s, basic_form: s };
-  });
-};
-
 const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
 
 /**
@@ -582,12 +620,12 @@ const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
  * sentence ends. Automatic ones break wherever a row is full, also inside words: their rows are joined first, and a long
  * sentence goes on in the next line. A sound is a line of its own, but not in the middle of a sentence or for less than a second.
  */
-export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[]): (Line & { words: Word[] })[] {
+export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[], katakana?: Set<string>): (Line & { words: Word[] })[] {
   type Part = [from: number, to: number]; // of the tokens
   const out: (Line & { words: Word[] })[] = [];
   let text = "", at: number[] = [], within = false; // whether the text starts within a sentence
   const madeUp = new Set(lines.flatMap((l) => l.madeUp ?? []));
-  tokenize = withEmoji(tokenize);
+  tokenize = reader(tokenize, katakana);
 
   /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
   const cut = (end: number, more: boolean) => {
@@ -687,6 +725,9 @@ export interface Entry {
   level: number; // on the JLPT word lists: 5 is N5 (easiest) … 1 is N1; 0 = on none
   can?: boolean; // the line has its can-do form: 会える, from 会う
 }
+
+/** Not from JMdict, but from UniDic's loanwords: see build-words.mjs. */
+export const isLoanword = (id: string): boolean => id.startsWith("u:");
 
 /** Which of the 256 dictionary files holds a word. build-words.mjs and the lookup must agree on it. */
 export const wordShard = (key: string): number => toHiragana(key).codePointAt(0)! % 256;
@@ -1247,6 +1288,7 @@ export const USUAL: Record<string, string> = {
   汚す: "to soil; to disgrace", 甲: "shell; back of hand", 兄妹: "brother and sister", こちらこそ: "likewise, same here", おやつ: "snack",
   何といっても: "above all, no doubt", 済む: "to finish; to get by", 連: "group", ぐりぐり: "rubbing, grinding", もりもり: "heartily, lots",
   長期に渡る: "to last a long time", 世界が広がる: "one's world widens",
+  オーバー: "over", マスター: "master", ホーリー: "holy", スケール: "scale", ロード: "road; load", キュッと: "tightly", きゅっと: "tightly",
 };
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
@@ -1282,6 +1324,7 @@ const plain = (l: string): string => l.replace(/([えけげせてねべめれ])�
  * The rules and weights were tuned on test/lookup.mjs: change them only with its results in view.
  */
 export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
+  words = words.map((w) => ({ ...w, s: wide(w.s) }));
   const { s, r, l, p } = words[i]!, instead = INSTEAD[s] ?? INSTEAD[l];
 
   // 会える is in no dictionary. It's 会う, "can meet", unless it's a command: 待て！, 洗えよ
@@ -1315,7 +1358,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   }
 
   // One pass over the file, keeping only the rows of the texts we may ask for.
-  const texts = [instead ?? l, l, s, plain(l), plainly(l), ...runs.map(([text]) => text)];
+  const texts = [instead ?? l, l, s, plain(l), plainly(l), `${l}と`, ...runs.map(([text]) => text)];
   const near = new Map<string, string[][]>(texts.map((key) => [toHiragana(key), []]));
   const keys = [...near.keys()];
   for (const row of rows) {
@@ -1334,6 +1377,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
       const common = /^[a-z]*C/.test(flags);
       const inKana = !forms.length || /^[a-z]*C?U/.test(flags);
       const exact = reading === key || forms.includes(key);
+      if (isLoanword(id) && !exact) continue; // バンジー is "bungee", but ばんじー isn't
       let same = 0; // kana that agree with how the word is read in this sentence
       while (same < said.length && toHiragana(reading)[same] === said[same]) same++;
       const score =
@@ -1372,6 +1416,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   own.push(...find(l, l === "来る" ? "くる" : r || toHiragana(l))); // 来る is the one verb whose kanji changes its reading
   if (!own.length) own.push(...find(plain(l), r, 1, false, able(i)));
   if (!own.length && plainly(l) !== l) own.push(...find(plainly(l), r.slice(1)));
+  if (!own.length && l.endsWith("ッ")) own.push(...find(`${l}と`, `${toHiragana(l)}と`).filter((e) => e.r.endsWith("と"))); // ギュッ is in there as ギュッと. But ネッ isn't ネット
   // kuromoji calls 推し a form of 推す, but it's also a noun with its own entry, and only a noun can stand before が and 通り.
   // 薄めに is one too, but not 薄めて.
   const noun = s !== l && p !== "名詞" && s.length > 1 ? find(s, r).filter((e) => toHiragana(e.r) === r) : [];
@@ -1386,6 +1431,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   const [best] = shown, next = words[i + (best?.n ?? 1)]?.s;
   if (best && s === "何" && /^[もか]$/.test(next ?? "")) // 何年も is "many years", 何人か "several people"
     best.senses[0] = best.senses[0]!.map((m) => m.replace("how many", next === "も" ? "many" : "several"));
+  if (best && s === "スーパー" && /^[ァ-ヶ]/.test(next ?? "")) best.senses = [["super"], ...best.senses.filter((m) => m.join() !== "super")]; // スーパーアリーナ is no supermarket
   return shown;
 }
 
@@ -1401,6 +1447,7 @@ const main = ({ s, entries }: Unit): Entry | undefined => (KANJI.test(s) ? undef
  * How an entry's main reading sounds in the form the word has here. Only the ending can differ: 間が抜けた, from 間が抜ける.
  */
 function readingIn(s: string, { w, r }: Entry): string {
+  s = wide(s);
   let same = 0;
   while (same < s.length && s[same] === w[same]) same++;
   return toHiragana(r.slice(0, r.length - w.length + same) + s.slice(same));

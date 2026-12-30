@@ -59,7 +59,7 @@ without a click, while the video plays. Mark a word as known, and its help disap
 <p align="center"><sub>The same line at three levels. The better you get, the less you see.</sub></p>
 
 > [!NOTE]
-> **Status: version 0.4.1,** which runs on real YouTube. It gets refined further, so the store, the testers and the paid
+> **Status: version 0.5.0.** Version 0.4.1 runs on real YouTube, this one still has to be tried there. It gets refined further, so the store, the testers and the paid
 > part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and
 > nothing to pay for.
 
@@ -87,7 +87,7 @@ You need Chrome, Chromium or Brave, and Node.js 22.18 or newer.
 
 | Do this | And this happens |
 |---|---|
-| 🔎 **Point at a word** with dots under it | Its dictionary entry opens above it, and the video plays on. It closes when you leave the word, or when the line goes. For a name, it shows how it's read |
+| 🔎 **Point at a word** with dots under it | Its dictionary entry opens above it, and the video plays on. It closes when you leave the word, or when the line goes. For a name, it shows how it's read, and often if it's a place or a person |
 | 🖱️ **Click the word** | The video pauses, and the entry stays open |
 | ✅ **I know this word** | Hides its help from now on, and plays on. The dots stay |
 | 🆘 **Help me with this word** | Brings the help back, and works on other words too |
@@ -173,6 +173,7 @@ Claude can't open YouTube, so this is how it gets to see what YouTube sends. Pla
 The licence texts are in [`extension/NOTICE.txt`](extension/NOTICE.txt), which is part of the package.
 - Meanings: this package uses the [JMdict/EDICT](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) dictionary files. These files are the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), and are used in conformance with the Group's [licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0). They come from the npm package [@johnmorrisdotca/jisho](https://www.npmjs.com/package/@johnmorrisdotca/jisho), and `extension/build-words.mjs` splits them into small files.
 - JLPT levels of words and kanji: [Jonathan Waller's JLPT Resources](http://www.tanos.co.uk/jlpt/), CC BY, with changes: `extension/data/jlpt-words.json` and `jlpt-kanji.json` say which.
+- Loanwords that JMdict doesn't have: [UniDic](https://clrd.ninjal.ac.jp/unidic/) by the National Institute for Japanese Language and Linguistics (BSD), with changes: `extension/data/loanwords.txt` says which.
 - Japanese tokenizer: [@patdx/kuromoji](https://www.npmjs.com/package/@patdx/kuromoji) (Apache-2.0), a fork of kuromoji.js, with the IPADIC dictionary.
 
 ## Licence

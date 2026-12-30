@@ -1,6 +1,6 @@
 # Putting CookedTranslate in the Chrome Web Store
 
-**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.4.1.
+**Resting since December 2026:** the founder refines the extension before anyone else sees it. The texts below fit version 0.5.0.
 
 For the first version, which only people with the link can install. Google changes this form now and then: if a field has another name, go by its meaning. Texts in grey boxes are ready to paste.
 
@@ -42,7 +42,7 @@ No account, no tracking, no ads. Your settings and your words stay in your brows
 This is an early version, and it's free. If a word is wrong or something confuses you, please write to the address on this page.
 
 CREDITS
-Dictionary: JMdict, the property of the Electronic Dictionary Research and Development Group, used in conformance with the Group's licence. JLPT levels from Jonathan Waller's JLPT Resources (tanos.co.uk), CC BY, with changes. Not affiliated with YouTube or with the JLPT.
+Dictionary: JMdict, the property of the Electronic Dictionary Research and Development Group, used in conformance with the Group's licence. JLPT levels from Jonathan Waller's JLPT Resources (tanos.co.uk), CC BY, with changes. Some loanwords from UniDic by NINJAL, BSD licence. Not affiliated with YouTube or with the JLPT.
 ```
 - **Category:** Education. **Language:** English.
 - **Store icon:** `extension/icons/128.png`
@@ -109,7 +109,7 @@ Open a video with Japanese subtitles and answer the one question it asks. After 
 **It goes public when** at least 5 of the 10 used it on 3 or more days of that week, and the most common complaint is fixed. If fewer did, more users won't help: ask why they stopped. To go public, change the visibility to Public and submit again. The four weeks of gate A in the [plan](PLAN.md) start then.
 
 ## Every later version
-1. `cd extension && npm update @johnmorrisdotca/jisho` for the newest dictionary (its licence asks for regular updates), then `npm test && npm run check`.
+1. `cd extension && npm update @johnmorrisdotca/jisho` for the newest dictionary (its licence asks for regular updates), then `npm test && npm run check`. **Not a quick step since version 2.14 of that package** (tried in December 2026, then left at 2.12): it writes a `^` and a few characters behind the entry numbers, which `build-words.mjs` has to take off (`#1bl34^0b`). It has about 550 more entries and 1,600 changed ones, after which わたし shows "handing over", 撃たれる "to shoot", and `test/lookup.mjs` finds the right meaning first for 75% instead of 83%, partly because it brings other example sentences.
 2. Raise `version` in `extension/manifest.json`.
 3. `npm run zip`, then `npm run e2e`. The browser check needs a cloud session.
 4. Dashboard → **Package** → upload the new ZIP → submit.

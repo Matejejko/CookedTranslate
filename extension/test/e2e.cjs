@@ -14,7 +14,7 @@ const japanese = json3([
   [40, 45, "夜中"],
   [46, 50, "原因が判\n明する"],
   [50, 57, "雨が降っています。傘を持って行きましょう。"],
-  [57, 59, "田中さんとジョンさんです"],
+  [57, 59, "田中さんとジョンさんのパノラミックビューが2つです"],
   [58, 60, "こんにちは"], // someone else, at the same time
 ]);
 const english = json3([
@@ -437,9 +437,14 @@ async function oneVideo(context, shots) {
   await button("Help me with this word").click();
   await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little");
   await seek(58, "ジョン");
-  await explains("田中", "田中 たなか", "Maybe a name?");
+  await explains("田中", "田中 たなか", "Probably a family name.");
   await explains("ジョン", "Probably a name.", "jeon");
   check(!(await button("Help me with this word").count()), "…and offers no help, as nothing would show", await popup.textContent());
+  await explains("ビュー", "view", "JMdict"); // the end of パノラミックビュー
+  await explains("パノラミック", "panoramic", "UniDic");
+  await explains("2つ", "２つ ふたつ", "two");
+  await button("Help me with this word").click();
+  await soon("a number can get help, too", () => word("2").textContent(), "2ふたつtwo");
 
   // Nothing gets through to the player
   await seek(1, "試");
@@ -467,7 +472,7 @@ async function oneVideo(context, shots) {
   await button("Help me with this word").click();
   await soon("'Help me with this word' brings reading and meaning back", () => match.textContent(), "試合しあいmatch");
   const { known, unknown } = await stored();
-  check(known.join() === "昨日" && unknown.join() === "ちょっと,試合", "marks made in two tabs all survive", { known, unknown });
+  check(known.join() === "昨日" && unknown.join() === "ちょっと,２つ,試合", "marks made in two tabs all survive", { known, unknown });
 }
 
 async function moreVideos(context) {
@@ -508,7 +513,7 @@ async function moreVideos(context) {
   const bright = () => p.locator("#ct-box .ct-row > span").evaluateAll((all) => all.map((e) => `${e.textContent.slice(0, 2)} ${getComputedStyle(e).opacity}`).join());
   await pause();
   await seek(58.2, "こんにちは");
-  await soon("two captions at the same time are both there with their words, also right after a jump", () => p.locator("#ct-box .ct-jp > :first-child .ct-word").count(), 4);
+  await soon("two captions at the same time are both there with their words, also right after a jump", () => p.locator("#ct-box .ct-jp > :first-child .ct-word").count(), 7);
   const pair = await p.evaluate(() => window.late.filter(([text]) => text.startsWith("こん")));
   check(pair[0][3] > 50, "…in their places at once: the first one wasn't below", pair);
   await p.waitForTimeout(300);
