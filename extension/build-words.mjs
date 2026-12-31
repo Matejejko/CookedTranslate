@@ -1,7 +1,7 @@
 // Turns JMdict (npm package @johnmorrisdotca/jisho) into 256 gzipped files in dist/dict/words, so looking up a word
 // reads one or two of them instead of the whole dictionary. Part of `npm run build`.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { toHiragana, wordShard } from "./src/engine.ts"; // Node 22.18+ runs TypeScript directly
 
 const from = new URL("node_modules/@johnmorrisdotca/jisho/dist/data/words/", import.meta.url);
@@ -10,6 +10,15 @@ const load = async (name) => {
   const files = readdirSync(from).filter((f) => name.test(f));
   return (await Promise.all(files.map((f) => import(new URL(f, from))))).flatMap((m) => m.PIECE.rows.map((r) => r.split("\t")));
 };
+
+// The tokenizer takes hiragana that it doesn't know as one word up to the next kanji, however long, and that's cheaper for it than
+// the right words: 錆びてますねまこれは… was 錆 and one word of 26 letters. So it takes one letter now: 錆び, て, ます, ね. In this file,
+// the second byte of each kind of letter says if it takes all of them, then come 4 bytes for a length and the name.
+const kinds = new URL("dist/dict/unk_invoke.dat.gz", import.meta.url), bytes = gunzipSync(readFileSync(kinds));
+const takesAll = bytes.indexOf("HIRAGANA\0") - 5;
+if (bytes[takesAll] !== 1) throw new Error("unk_invoke.dat.gz looks different: see how unknown hiragana is read now");
+bytes[takesAll] = 0;
+writeFileSync(kinds, gzipSync(bytes));
 
 const entry = (flags) => flags.split("#")[1];
 const [perReading, hidden, entries] = await Promise.all([/^r\d+\.data\.js$/, /^xr\d+\.data\.js$/, /^x?e\d+\.data\.js$/].map(load));
@@ -68,7 +77,9 @@ for (const { cells: [reading, forms, flags, ...senses] } of rows) {
 }
 mkdirSync(to, { recursive: true });
 files.forEach((lines, n) => writeFileSync(new URL(`${n}.gz`, to), gzipSync([...lines].join("\n"))));
-// All words in katakana, to cut パノラミックビュー into two of them.
-const katakana = new Set(rows.flatMap(({ cells: [reading, forms] }) => [reading, ...forms.split("|")]).filter((word) => /^[ァ-ヶー]{3,}$/.test(word)));
-writeFileSync(new URL("../katakana.gz", to), gzipSync([...katakana].join("\n")));
-console.log(`dictionary: ${rows.length} rows in ${files.length} files, ${loans.length} of them loanwords, ${katakana.size} words in katakana`);
+// All words in katakana, to cut パノラミックビュー into two of them. And those in hiragana, to put together ぐだぐだ, but not words
+// that are normally written in kanji.
+const kana = new Set(rows.flatMap(({ cells: [reading, forms, flags] }) =>
+  [reading, ...forms.split("|")].filter((word) => /^[ァ-ヶー]{3,}$/.test(word) || (/^[ぁ-んー]{3,}$/.test(word) && (!forms || /^[a-z]*C?U/.test(flags))))));
+writeFileSync(new URL("../kana.gz", to), gzipSync([...kana].join("\n")));
+console.log(`dictionary: ${rows.length} rows in ${files.length} files, ${loans.length} of them loanwords, ${kana.size} words in kana`);

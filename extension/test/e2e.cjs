@@ -14,7 +14,7 @@ const japanese = json3([
   [40, 45, "夜中"],
   [46, 50, "原因が判\n明する"],
   [50, 57, "雨が降っています。傘を持って行きましょう。"],
-  [57, 59, "田中さんとジョンさんのパノラミックビューが2つです"],
+  [57, 59, "わぁ田中さんとジョンさんのパノラミックビューが2つです"],
   [58, 60, "こんにちは"], // someone else, at the same time
 ]);
 const english = json3([
@@ -440,6 +440,7 @@ async function oneVideo(context, shots) {
   await explains("田中", "田中 たなか", "Probably a family name.");
   await explains("ジョン", "Probably a name.", "jeon");
   check(!(await button("Help me with this word").count()), "…and offers no help, as nothing would show", await popup.textContent());
+  check((await line.innerText()).includes("わぁ") && !(await word("わぁ").count()), "a sound that's in no dictionary has no dots and no window");
   await explains("ビュー", "view", "JMdict"); // the end of パノラミックビュー
   await explains("パノラミック", "panoramic", "UniDic");
   await explains("2つ", "２つ ふたつ", "two");
@@ -517,9 +518,9 @@ async function moreVideos(context) {
   const pair = await p.evaluate(() => window.late.filter(([text]) => text.startsWith("こん")));
   check(pair[0][3] > 50, "…in their places at once: the first one wasn't below", pair);
   await p.waitForTimeout(300);
-  check((await bright()) === "田中 1,こん 1", "…and both bright", await bright());
+  check((await bright()) === "わぁ 1,こん 1", "…and both bright", await bright());
   await seek(59.5, "こんにちは");
-  await soon("…and the first one gets paler when it's over", bright, "田中 0.6,こん 1");
+  await soon("…and the first one gets paler when it's over", bright, "わぁ 0.6,こん 1");
   await p.evaluate(() => {
     const row = () => document.querySelector("#ct-box .ct-row").firstChild, before = row();
     const look = () => { if (row() !== before) (window.drawn ??= []).push(+getComputedStyle(row()).opacity); if (!(window.drawn?.length > 9)) requestAnimationFrame(look); };

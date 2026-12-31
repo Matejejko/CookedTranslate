@@ -12,6 +12,7 @@ import {
   linesAt,
   needsHelp,
   parseJson3,
+  pressable,
   reader,
   SAMPLES,
   sentences,
@@ -25,6 +26,7 @@ import {
   units,
   videoAt,
   wholeEnglish,
+  type Entry,
   type Learner,
   type Line,
   type Unit,
@@ -492,6 +494,14 @@ describe("reader", () => {
   it("reads ・ for emoji, also next to a 1つ", () => {
     expect(read("🎉1つ", "・ ・", "１つ １つ")).toEqual(["・１つ", "🎉 🎉", "1つ １つ"]);
   });
+  it("puts a hiragana word together that the tokenizer can't place, but only where it starts and ends with a token", () => {
+    for (const word of ["ぐだぐだ", "ぐだぐだに", "らぐだ"]) known.add(word);
+    const form = (s: string) => `${s} ${s}`;
+    expect(read("ぐだぐだだ", "ぐ", form("だ"), "ぐ", form("だ"), form("だ")).slice(1)).toEqual(["ぐだぐだ", "だ だ"]);
+    expect(read("ぐだぐだに", "ぐ", form("だ"), "ぐ", form("だ"), form("に")).slice(1)).toEqual(["ぐだぐだに"]); // the longest
+    expect(read("ぐだぐだい", "ぐ", form("だ"), "ぐ", form("だい")).slice(1)).toEqual(["ぐ", "だ だ", "ぐ", "だい だい"]);
+    expect(read("らぐだ", form("ら"), "ぐ", form("だ")).slice(1)).toEqual(["ら ら", "ぐ", "だ だ"]); // ら is known: it's what it is
+  });
   it("takes no time for a text that is all katakana", () => {
     const long = "メニュー".repeat(5000), t = Date.now();
     expect(read(long, long).length).toBe(5001);
@@ -640,6 +650,24 @@ describe("the kind of a name", () => {
     expect(kind("浜頓別 固有名詞 組織")).toBeUndefined();
     expect(kind("進 固有名詞 人名 名")).toBeUndefined(); // half of 進次郎
     expect(kind("ブーバー 固有名詞 地域 一般 *")).toBeUndefined(); // unknown to the tokenizer
+  });
+});
+
+describe("pressable", () => {
+  const entry = { id: "1", w: "", r: "", n: 1, senses: [["x"]] } as unknown as Entry;
+  const can = (s: string, entries: Entry[] = [], name?: string) => pressable({ ...word(s, ""), entries, ...(name && { name }) });
+  it("needs something to say", () => {
+    expect(can("ちょっと", [entry])).toBe(true);
+    expect(can("でどこ")).toBe(false);
+    expect(can("ひろし", [], "a first name")).toBe(true);
+    expect(can("ジョン")).toBe(true); // maybe a name
+    expect(can("颯太")).toBe(true);
+    expect(can("は", [entry])).toBe(false); // grammar
+  });
+  it("is never a whole sentence", () => {
+    expect(can("びてますねまこれはしょうがないですねここがねちょっと")).toBe(false);
+    expect(can("ザリーディングエフィシェントディープラーニング")).toBe(false);
+    expect(can("ステップワゴンスパーダハイブリッド")).toBe(true);
   });
 });
 

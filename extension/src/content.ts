@@ -4,7 +4,6 @@
 // the video can wait while the mouse rests on it. How it all looks is in ../look.css.
 import jlpt from "../data/jlpt-kanji.json";
 import {
-  canLookUp,
   englishFor,
   furigana,
   isLoanword,
@@ -13,6 +12,7 @@ import {
   linesAt,
   needsHelp,
   parseJson3,
+  pressable,
   shortMeaning,
   toggleMark,
   trackAt,
@@ -298,7 +298,7 @@ function lineNodes(line: JpLine): (Node | string)[] {
   const nodes: (Node | string)[] = [];
   for (const u of line.units) {
     const before = nodes.at(-1);
-    if (canLookUp(u)) {
+    if (pressable(u)) {
       const parts = spelled(u), word = button(parts.length > 1 ? "ct-word ct-help" : "ct-word", (b) => explain(b, u, true), ...parts);
       pointable(word, u);
       nodes.push(word);

@@ -10,8 +10,8 @@ const gunzip = (file) => gunzipSync(readFileSync(new URL(file, dict)));
 const loader = { loadArrayBuffer: async (name) => new Uint8Array(gunzip(name)).buffer };
 const tokenizer = await new TokenizerBuilder({ loader }).build();
 const files = Array.from({ length: 256 }, (_, n) => gunzip(`words/${n}.gz`).toString().split("\n"));
-const katakana = new Set(gunzip("katakana.gz").toString().split("\n"));
-const tokenize = reader((text) => tokenizer.tokenize(text), katakana);
+const kana = new Set(gunzip("kana.gz").toString().split("\n"));
+const tokenize = reader((text) => tokenizer.tokenize(text), kana);
 const click = (words, i) => findEntries(shardsFor(words[i]).flatMap((n) => files[n]), words, i);
 const read = (text) => toWords(tokensOf(text, tokenize));
 const drawn = (text, words = read(text)) =>
@@ -97,7 +97,7 @@ if (other.length > 162) wrong.push(`more than 162 listed words are read differen
 for (const row of readFileSync(new URL("cuts.txt", import.meta.url), "utf8").split("\n").filter((x) => x && !x.startsWith("#"))) {
   const want = row.replace("~", "").replace("_|", "|").replace("_", " "), text = row.replace(/[~|]/g, "").replace("_", " ");
   for (const auto of row.startsWith("~") ? [true] : [true, false]) {
-    const got = sentences([{ start: 0, end: 0.3 * text.length, text }], auto, (t) => tokenizer.tokenize(t), katakana).map((l) => l.text).join("|");
+    const got = sentences([{ start: 0, end: 0.3 * text.length, text }], auto, (t) => tokenizer.tokenize(t), kana).map((l) => l.text).join("|");
     if (got !== want) wrong.push(`cut as ${got}, not ${want} (${auto ? "automatic" : "creator's"} caption)`);
   }
 }

@@ -287,24 +287,42 @@ function pieces(s: string, known: Set<string>): string[] {
   return best[s.length]?.some((word) => word.length > 3) ? best[s.length]! : [s];
 }
 
+/** ぐ, だ, ぐ, だ -> ぐだぐだ: the longest known word that starts with a letter of hiragana the tokenizer can't place. */
+function join(tokens: Token[], known: Set<string>): Token[] {
+  const out: Token[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    let word = tokens[i]!;
+    if (word.basic_form === "*" && /^[ぁ-ん]$/.test(word.surface_form)) {
+      let s = word.surface_form;
+      for (let j = i + 1; j < tokens.length && s.length < 12; j++) {
+        s += tokens[j]!.surface_form;
+        if (known.has(s)) [word, i] = [{ ...word, surface_form: s }, j];
+      }
+    }
+    out.push(word);
+  }
+  return out;
+}
+
 /**
  * The tokenizer, with help where it can't read. It loses the letters behind two emoji: 🇯🇵日本の旅 is 🇯🇵の旅 to it. So it gets a ・
  * for everything that JavaScript counts as two letters, emoji and rare kanji, and a wide digit in 1つ, and its tokens get the
  * line's own letters back. Katakana that it doesn't know is one token to it, however long, often with a ー or ・ that isn't
  * part of the word. It's cut into words here.
- * katakana: all words in katakana that the dictionary has.
+ * known: all words in kana that the dictionary has.
  */
-export const reader = (tokenize: (text: string) => Token[], katakana = new Set<string>()) => (text: string): Token[] => {
+export const reader = (tokenize: (text: string) => Token[], known = new Set<string>()) => (text: string): Token[] => {
   const all = [...text], plain = wide(all.map((c) => (c.length > 1 ? "・" : c)).join(""));
   let at = 0;
-  return tokenize(plain).flatMap((t) => {
+  const tokens = tokenize(plain).flatMap((t) => {
     const s = all.slice(at, (at += t.surface_form.length)).join("");
     if (t.basic_form === "*" && /^[ァ-ヶー・]+$/.test(s)) {
-      const words = s.split(/(^[ー・]+|・+$)/).filter(Boolean).flatMap((word) => pieces(word, katakana));
+      const words = s.split(/(^[ー・]+|・+$)/).filter(Boolean).flatMap((word) => pieces(word, known));
       return words.map((word, i) => (i ? { ...t, surface_form: word, part: true } : { ...t, surface_form: word }));
     }
     return s === t.surface_form ? t : { ...t, surface_form: s, basic_form: t.surface_form.includes("・") ? s : t.basic_form };
   });
+  return join(tokens, known);
 };
 
 // Without 組織, a company or a group: about half of those are something else.
@@ -620,12 +638,12 @@ const LONG = 28; // letters: about a row on screen, and 4 seconds of speech
  * sentence ends. Automatic ones break wherever a row is full, also inside words: their rows are joined first, and a long
  * sentence goes on in the next line. A sound is a line of its own, but not in the middle of a sentence or for less than a second.
  */
-export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[], katakana?: Set<string>): (Line & { words: Word[] })[] {
+export function sentences(lines: Line[], auto: boolean, tokenize: (text: string) => Token[], known?: Set<string>): (Line & { words: Word[] })[] {
   type Part = [from: number, to: number]; // of the tokens
   const out: (Line & { words: Word[] })[] = [];
   let text = "", at: number[] = [], within = false; // whether the text starts within a sentence
   const madeUp = new Set(lines.flatMap((l) => l.madeUp ?? []));
-  tokenize = reader(tokenize, katakana);
+  tokenize = reader(tokenize, known);
 
   /** Cuts what was read so far. With more to come, the last sentence waits for its rest. */
   const cut = (end: number, more: boolean) => {
@@ -1297,7 +1315,7 @@ const PHRASES = /* @__PURE__ */ new Set(
   /* @__PURE__ */ ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
     "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
-    "いってらっしゃい かしこまりました 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
+    "いってらっしゃい かしこまりました 煌びやか 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
 );
 
 // Runs of words that have an entry, but hardly ever mean it: 変わっている is "has changed", not "to be unusual".
@@ -1536,6 +1554,12 @@ export function needsHelp(u: Unit, me: Learner, levels: KanjiLevels): "" | "read
   const later = [...u.s].some((c) => c !== "々" && KANJI.test(c) && (levels.get(c) ?? 0) < me.level);
   return (level ? level < me.level : later) ? "both" : later ? "reading" : "";
 }
+
+/**
+ * Gets dots and a window: only what the window can say something about. Hiragana that's in no dictionary is a piece of something
+ * (でどこ), not a name. And 20 letters that nobody knows are no word, whatever the tokenizer makes of them one day.
+ */
+export const pressable = (u: Unit): boolean => canLookUp(u) && (u.entries.length > 0 || !!u.name || (u.s.length <= 20 && /[^ぁ-んー]/.test(u.s)));
 
 /** Flips what the learner sees of a word: help shown -> known; hidden -> unknown. */
 export function toggleMark(u: Unit, me: Learner, levels: KanjiLevels): void {

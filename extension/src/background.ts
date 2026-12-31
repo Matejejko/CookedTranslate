@@ -16,15 +16,15 @@ const loader: LoaderConfig = { loadArrayBuffer: async (name) => (await gunzip(na
 
 // shortcut: Chrome stops an idle service worker after ~30 s, so the next video rebuilds
 // the tokenizer (under a second here). Move it to an offscreen document if users notice.
-let tokenizer: Promise<[Tokenizer, katakana: Set<string>]> | undefined;
+let tokenizer: Promise<[Tokenizer, kana: Set<string>]> | undefined;
 
-const start = () => Promise.all([new TokenizerBuilder({ loader }).build(), gunzip("katakana.gz").then(async (res) => new Set((await res.text()).split("\n")))]);
+const start = () => Promise.all([new TokenizerBuilder({ loader }).build(), gunzip("kana.gz").then(async (res) => new Set((await res.text()).split("\n")))]);
 
 /** Caption lines -> one line per sentence, with its words. */
 async function cut(lines: Line[], auto: boolean): Promise<Line[]> {
   try {
-    const [t, katakana] = await (tokenizer ??= start());
-    return sentences(lines, auto, (text) => t.tokenize(text), katakana);
+    const [t, kana] = await (tokenizer ??= start());
+    return sentences(lines, auto, (text) => t.tokenize(text), kana);
   } catch (e) {
     tokenizer = undefined; // let the next video retry
     throw e;
