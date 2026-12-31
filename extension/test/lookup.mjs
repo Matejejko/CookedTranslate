@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { TokenizerBuilder } from "@patdx/kuromoji";
-import { canLookUp, findEntries, reader, sentences, shardsFor, shortMeaning, toHiragana, tokensOf, toWords, units, USUAL } from "../src/engine.ts";
+import { canLookUp, findEntries, GRAMMAR, reader, sentences, shardsFor, shortMeaning, toHiragana, tokensOf, toWords, units, USUAL } from "../src/engine.ts";
 
 const dict = new URL("../dist/dict/", import.meta.url);
 const gunzip = (file) => gunzipSync(readFileSync(new URL(file, dict)));
@@ -51,11 +51,11 @@ for (const miss of misses.slice(0, Number(process.argv[2] ?? 0))) console.log(" 
 // each with a part of its first meaning: in kana, where words are easy to mix up (どう: "how" or "temple").
 const common = {
   動詞: "いる to be, ある to be, する to do, なる to become, くる to come, いく to go, みる to see, いう to say, とる to take, " +
-    "やる to do, つく to be attached, かける to hang, つける to attach, しまう to finish, あげる to raise, せる causative, てる to be",
-  名詞: "こと thing, もの thing, ところ place, とき time, ほう direction, ため for, よう appearing, わけ reason, うち one's, " +
-    "はず should, まま remaining, つもり intention, たち pluralizing, せい because of, さん Mr, くん Mr, これ this, それ that, " +
+    "やる to do, つく to stick, かける to hang, つける to attach, しまう to finish, あげる to raise, せる to make, てる to be",
+  名詞: "こと thing, もの thing, ところ place, とき time, ほう side, ため for, よう like, わけ reason, うち one's, " +
+    "はず should, まま as it is, つもり intention, たち plural, せい because of, さん Mr, くん Mr, これ this, それ that, " +
     "ここ here, そこ there, どこ where, なん what, だれ who, わたし I;, ぼく I;, みな everyone, いつ when, いま now",
-  副詞: "どう how, そう in that way, こう in this way, よく often, もう already, まだ still, また again, その that, どの which, " +
+  副詞: "どう how, そう like that, こう like this, よく often, もう already, まだ still, また again, その that, どの which, " +
     "はい yes, うん yes, おや oh!",
 };
 const wrong = Object.entries(common).flatMap(([p, list]) => list.split(", ").flatMap((item) => {
@@ -69,7 +69,7 @@ const seen = new Set();
 for (const line of readFileSync(new URL("sentences.txt", import.meta.url), "utf8").split("\n").filter((x) => x && !x.startsWith("#"))) {
   const [text, want] = line.split(/ (.*)/), got = drawn(text.replace("_", " "));
   if (!got.some(([s, r, m]) => [s + r + m, s + r, s + m].includes(want))) wrong.push(`${text} shows ${got.map((u) => u.join("")).join(" ")}, not ${want}`);
-  for (const [, , m] of got) seen.add(m);
+  for (const [w, , m] of got) seen.add(m).add(w + m);
 }
 
 // 4. Every word that has its own text must be found, alone or in one of those sentences, and the text must fit under it.
@@ -79,6 +79,9 @@ for (const [w, meaning] of Object.entries(USUAL)) {
   const [[, , shown]] = drawn(form, words);
   if ((shown !== `=${meaning}` && !seen.has(`=${meaning}`)) || meaning.length > 20) wrong.push(`${w} shows "${shown.slice(1)}", not "${meaning}"`);
 }
+
+// Grammar means something only in a sentence, so each has one.
+for (const [w, meaning] of Object.entries(GRAMMAR)) if (meaning && (!seen.has(`${w}=${meaning}`) || meaning.length > 20)) wrong.push(`${w} is never "${meaning}"`);
 
 // 5. The JLPT word lists say how their words are read. Ours differed for 162 of 7,014 in 2026-12, all read through by hand:
 // a second correct reading (市場 is しじょう or いちば) or a rare spelling. More than that means something broke.

@@ -233,7 +233,7 @@ async function oneVideo(context, shots) {
   // Reading and meaning, by themselves
   const match = word("試"), meanings = () => p.locator("#ct-box .ct-mean").count();
   await seek(1, "試");
-  await soon("試合 has its reading and meaning", () => match.textContent(), "試合しあいmatch");
+  await soon("試合 has its reading and meaning", () => match.textContent(), "試合しあいmatch, game");
   check((await word("昨").textContent()) === "昨日きのう", "昨日, an easy word with a harder kanji, has only its reading", await word("昨").textContent());
   check((await word("一人").textContent()) === "一人", "一人, with easy kanji, has none");
   await seek(34, "ぐっすり");
@@ -393,7 +393,7 @@ async function oneVideo(context, shots) {
   await soon("changing a setting closes the word, or its button could do the opposite of what it says", () => popup.isHidden(), true);
   await change("Which kanji", "N5");
   await seek(1, "試");
-  await soon("…and back, at a new level", () => match.textContent(), "試合しあいmatch");
+  await soon("…and back, at a new level", () => match.textContent(), "試合しあいmatch, game");
   await change("Text size", "Large");
   await soon("a new text size shows at once", fontSize, 28);
   await soon("…and in the settings window", chosen, "N5雨友休,When I point,Show,Large,Plays on");
@@ -435,7 +435,7 @@ async function oneVideo(context, shots) {
   await seek(9.5, "ちょっと");
   await word("ちょっと").click();
   await button("Help me with this word").click();
-  await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little");
+  await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little; hey, wait");
   await seek(58, "ジョン");
   await explains("田中", "田中 たなか", "Probably a family name.");
   await explains("ジョン", "Probably a name.", "jeon");
@@ -471,7 +471,7 @@ async function oneVideo(context, shots) {
   await soon("a mark made there shows here", () => word("昨").textContent(), "昨日");
   await match.click();
   await button("Help me with this word").click();
-  await soon("'Help me with this word' brings reading and meaning back", () => match.textContent(), "試合しあいmatch");
+  await soon("'Help me with this word' brings reading and meaning back", () => match.textContent(), "試合しあいmatch, game");
   const { known, unknown } = await stored();
   check(known.join() === "昨日" && unknown.join() === "ちょっと,２つ,試合", "marks made in two tabs all survive", { known, unknown });
 }

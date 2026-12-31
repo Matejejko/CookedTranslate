@@ -663,6 +663,7 @@ describe("pressable", () => {
     expect(can("ジョン")).toBe(true); // maybe a name
     expect(can("颯太")).toBe(true);
     expect(can("は", [entry])).toBe(false); // grammar
+    expect([pressable({ ...word("だけ", "", "だけ", "助詞"), entries: [entry] }), pressable({ ...word("なけれ", "", "なけれ", "助動詞"), entries: [] })]).toEqual([true, false]);
   });
   it("is never a whole sentence", () => {
     expect(can("びてますねまこれはしょうがないですねここがねちょっと")).toBe(false);
@@ -675,7 +676,8 @@ describe("canLookUp", () => {
   it("takes content words and anything with kanji, but not grammar in kana, symbols or Latin text", () => {
     const yes = [word("行っ", "いっ", "行く", "動詞"), word("ちょっと", "", "ちょっと", "副詞"), word("し", "", "する", "動詞")];
     yes.push(word("に対して", "にたいして", "に対して", "助詞"), word("お", "", "お", "接頭詞")); // お+土産
-    const no = [word("は", "", "は", "助詞"), word("ない", "", "ない", "助動詞"), word("。", "", "。", "記号"), word("ん", ""), word("YouTube", "")];
+    yes.push(word("だけ", "", "だけ", "助詞"), word("でしょ", "", "です", "助動詞")); // grammar that says something
+    const no = [word("は", "", "は", "助詞"), word("ます", "", "ます", "助動詞"), word("。", "", "。", "記号"), word("ん", ""), word("YouTube", "")];
     no.push(word("おおお", "", "おおう", "動詞")); // a shout, not 覆う
     expect(yes.filter((w) => !canLookUp(w))).toEqual([]);
     expect(no.filter(canLookUp)).toEqual([]);
@@ -913,7 +915,7 @@ describe("units and shortMeaning", () => {
     expect(under(word("洗濯", "せんたく"))).toBe("washing");
     expect(under(word("結論", "けつろん"))).toBe("conclusion");
     expect(under(word("何ら", "なんら"))).toBe("not in any way"); // a note in front belongs to the meaning
-    expect(under(word("達", "たち"))).toBe("pluralizing suffix"); // a semicolon in brackets
+    expect(shortMeaning({ ...word("達", "たち"), entries: [{ id: "1", w: "達", r: "たち", senses: [["pluralizing suffix (esp. for people; formerly polite)"]], n: 1, level: 0 }] })).toBe("pluralizing suffix"); // a semicolon in brackets
     expect(under(word("蜜柑", "みかん"))).toBe("mandarin"); // brackets in brackets
     expect(under(word("無職", "むしょく"))).toBe("unemployed"); // "without an occupation" is too long
     expect(under(word("目潰し", "めつぶし"))).toBe("sand, ash, etc., thrown in …"); // no short one: only its start
@@ -927,17 +929,25 @@ describe("units and shortMeaning", () => {
     expect([under({ ...word("洗濯", "せんたく"), p: "名" }), under({ ...word("鋏", ""), p: "名" })]).toEqual(["", "scissors"]);
   });
   it("puts the usual meaning first where the dictionary doesn't", () => {
-    expect(read(word("肉", "にく"))[0]!.entries[0]!.senses).toEqual([["meat"], ["flesh"], ["flesh (of a fruit)", "pulp"]]);
+    expect(read(word("肉", "にく"))[0]!.entries[0]!.senses).toEqual([["meat, flesh"], ["flesh (of a fruit)", "pulp"]]);
     expect([under(word("額", "がく")), under(word("額", "ひたい"))]).toEqual(["amount", "forehead"]); // the reading counts
   });
   it("prefers the word that is read like that: 奴 as やつ isn't やつこ, a slave", () => {
-    expect(under(word("奴", "やつ"))).toBe("guy");
+    expect(under(word("奴", "やつ"))).toBe("guy; thing, one");
   });
   it("shows what しまっ means, not the しまった of しまったら", () => {
     expect(shortMeaning(read(word("しまっ", "", "しまう", "動詞"), word("たら", "", "た", "助動詞"))[0]!)).toBe("to finish");
   });
+  it("says what grammar means where it stands, and finds that word, not another one with this sound", () => {
+    const rows = ["なんか\t\tC~s#lmxo#1\t¦something like ...¦things like ...", "なんか\t何か\tC~nis03#pgvi#5\t¦something¦some¦any", "なにか\t何か\tC~nis03#pgvi#5\t¦something¦some¦any",
+      "なんか\t軟化\tsC~ni21#vb44\t¦softening\t¦softening (of attitude)¦mollification\tfinc¦weakening (of the market)\t¦blanching"];
+    const at = (...w: Word[]) => findEntries(rows, w, w.length - 1).map((e) => [e.w, e.senses[0]!.join()]);
+    expect(at(word("お茶", "おちゃ"), word("なんか", "", "なんか", "助詞"))).toEqual([["", "something like"]]);
+    expect(at(word("これ", ""), word("より", "", "より", "助詞"))).toEqual([["", "than; from"]]); // no entry at all
+    expect(at(word("書い", "かい", "書く", "動詞"), word("て", "", "て", "助詞"), { ...word("ある", "", "ある", "動詞"), aux: true })).toEqual([["", "to have been done"]]);
+  });
   it("shows nothing for people's names and for words that aren't in the dictionary", () => {
-    expect(under(word("森", "もり"))).toBe("forest");
+    expect(under(word("森", "もり"))).toBe("forest, woods");
     expect(under(word("森", "もり", "森", "人名"))).toBe("");
     expect(under(word("鬱陶", "うっとう"))).toBe("");
   });
@@ -958,6 +968,17 @@ describe("needsHelp and toggleMark", () => {
     expect(help(unit(word("勉強", "べんきょう"), 5))).toBe("both reading reading - - -"); // N5, but 勉 is N4 and 強 N3
     expect(help(unit(word("役人", "やくにん"), 2))).toBe("both both both both - -"); // N2, though 役 is N3
     expect(help(unit(word("食う", "くう"), 3))).toBe("both both both - - -"); // N3, though 食 is N5
+  });
+  it("leaves grammar to the pointer, so だけ and かもしれない never fill the line by themselves", () => {
+    const tokens = ["これ", "だけ", "かも", "しれ", "ない"].map((s) => ({ surface_form: s, basic_form: s, pos: s === "これ" ? "名詞" : "助詞", pos_detail_1: "一般", pos_detail_2: "*" }));
+    const words = toWords(tokens as Parameters<typeof toWords>[0]);
+    expect(words.map((w) => w.aux)).toEqual([false, true, true, false, true]);
+    const kamo = units(words, words.map((_, i) => (i === 2 ? [{ id: "k", w: "", r: "かもしれない", senses: [["might"]], n: 3, level: 0 }] : [])))[2]!;
+    expect([kamo.s, help(kamo)]).toEqual(["かもしれない", "- - - - - -"]);
+  });
+  it("tells なら from every other だ, so marking one doesn't mark all", () => {
+    const [nara] = toWords([{ surface_form: "なら", basic_form: "だ", pos: "助動詞", pos_detail_1: "*", pos_detail_2: "*" }] as Parameters<typeof toWords>[0]);
+    expect(nara!.l).toBe("なら");
   });
   it("goes by the kanji for a word on no list", () => {
     expect(help(nihon)).toBe("both - - - - -");
