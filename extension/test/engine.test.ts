@@ -925,8 +925,23 @@ describe("units and shortMeaning", () => {
     expect([mateba("ない"), mateba("ます"), mateba("！"), mateba("よ")]).toEqual(["can wait", "can wait", "to wait", "to wait"]);
     expect(under(word("待てる", "まてる", "待てる", "動詞"))).toBe("can wait");
   });
-  it("shows no meaning for a first name, unless it's a word on the lists", () => {
+  it("shows no meaning for a name, unless it's a word on the lists or the name itself in English", () => {
     expect([under({ ...word("洗濯", "せんたく"), p: "名" }), under({ ...word("鋏", ""), p: "名" })]).toEqual(["", "scissors"]);
+    const named = (sense: string) => shortMeaning({ ...word("山口", "やまぐち"), p: "名", name: "a family name", entries: [{ id: "1", w: "山口", r: "やまぐち", senses: [[sense]], n: 1, level: 0 }] });
+    expect([named("Yamaguchi (city, prefecture)"), named("Japanese laurel"), named("foot of a mountain")]).toEqual(["Yamaguchi", "", ""]);
+  });
+  it("keeps one mark for a verb and for what one can do, and another for what it means behind て", () => {
+    const rows = ["たべる\t食べる\tiC~nis01#1\t¦to eat", "たべられる\t食べられる\tiC~s#2\t¦to be able to eat", "のむ\t飲む\tgC~nis01#3\t¦to drink", "のめる\t飲める\tiC~s#4\t¦to be able to drink",
+      "かせぐ\t稼ぐ\tgC~nis01#5\t¦to earn", "みる\t見る\tiC~nis01#6\t¦to see", "みえる\t見える\tiC~nis01#7\t¦can see¦to look", "きこえる\t聞こえる\tiC~nis01#9\t¦can hear",
+      "いえる\t言える\tiC~s#10\t¦to be possible to say¦to be able to say", "もらえる\t\tiCU~s#11\t¦to be able to receive", "いただける\t\tiCU~s#13\t¦to be able to receive", "くださる\t下さる\tgC~s#12\t¦to give", "うれる\t売れる\tiC~nis01#8\t¦to sell (well)"];
+    const mark = (...w: Word[]) => units(w, w.map((x, i) => (canLookUp(x) ? findEntries(rows, w, i) : []))).at(-1)!.l;
+    const verb = (s: string, l = s) => word(s, "", l, "動詞"), te = word("て", "", "て", "助詞");
+    expect([mark(verb("稼げる")), mark(verb("飲める")), mark(verb("食べ", "食べる"), { ...verb("られる"), aux: true })]).toEqual(["稼ぐ", "飲む", "食べる"]);
+    expect([mark(verb("言える")), mark(verb("言っ", "言う"), te, verb("もらえる"))]).toEqual(["言う", "てもらう"]);
+    expect([mark(verb("いただける")), mark(verb("書い", "書く"), te, verb("いただける"))]).toEqual(["いただく", "ていただく"]);
+    expect(["稼ぐ", "見える", "聞こえる", "売れる"].map((l) => mark(verb(l)))).toEqual(["稼ぐ", "見える", "聞こえる", "売れる"]); // the last three are words of their own
+    expect([mark(verb("みる")), mark(verb("飲ん", "飲む"), word("で", "", "で", "助詞"), { ...verb("みる"), aux: true })]).toEqual(["みる", "てみる"]);
+    expect([mark(verb("下さい", "下さる")), mark(verb("待っ", "待つ"), te, verb("下さい", "下さる")), mark(verb("待っ", "待つ"), te, verb("下さっ", "下さる"))]).toEqual(["下さる", "下さる", "て下さる"]); // "please" is one word
   });
   it("puts the usual meaning first where the dictionary doesn't", () => {
     expect(read(word("肉", "にく"))[0]!.entries[0]!.senses).toEqual([["meat, flesh"], ["flesh (of a fruit)", "pulp"]]);

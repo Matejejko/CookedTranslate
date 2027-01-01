@@ -19,10 +19,25 @@ function captured(url: string, body: string): void {
   if (u.searchParams.has("tlang") || !u.searchParams.get("lang")?.startsWith("ja")) return;
   arrived.add(u.searchParams.get("v") ?? "");
   // Also fetch YouTube's own English translation of the same track (the free
-  // tier's full-line English). Same URL, so the PO token comes along. This
-  // goes through the fetch wrapper below, which captures the response.
+  // tier's full-line English). Same URL, so the PO token comes along.
   u.searchParams.set("tlang", "en");
-  fetch(u.toString()).catch(() => {});
+  void english(u);
+}
+
+const asking = new Set<string>(); // the English files being asked for now
+
+/** Goes through the fetch wrapper below, which captures the answer. If YouTube refuses, it asks again after 4, 8 and 16 s. */
+async function english(u: URL): Promise<void> {
+  const url = u.toString();
+  if (asking.has(url)) return;
+  asking.add(url);
+  for (const wait of [0, 4, 8, 16]) {
+    if (wait) await new Promise((done) => setTimeout(done, wait * 1000));
+    if (wait && watching !== u.searchParams.get("v")) continue; // not for a video the viewer has left, or isn't at yet
+    const body = await fetch(url).then((res) => res.text()).catch(() => "");
+    if (body.startsWith("{")) break;
+  }
+  asking.delete(url);
 }
 
 const origFetch = window.fetch.bind(window);

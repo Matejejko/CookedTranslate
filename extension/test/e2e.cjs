@@ -10,7 +10,7 @@ const japanese = json3([
   [12, 20, "今日は天気がとても良かったので友達と一緒に公園まで散歩してからおいしいラーメンを食べに行きました"],
   [20, 26, "目を覚ましてから洗濯物を干した。"],
   [26, 32, "朝は洗濯、昼は料理、夜は試合。"],
-  [33, 40, "それからぐっすり寝た。"],
+  [33, 40, "その後アメリカ人はぐっすり寝た。"],
   [40, 45, "夜中"],
   [46, 50, "原因が判\n明する"],
   [50, 57, "雨が降っています。傘を持って行きましょう。"],
@@ -71,9 +71,10 @@ async function open(context, v = "first") {
     const auto = u.searchParams.get("kind") === "asr";
     if (auto) await new Promise((done) => setTimeout(done, u.searchParams.has("tlang") ? 1500 : 800)); // a file can take a while
     const [said, saidEnglish] = u.searchParams.get("v") === "untimed" ? [untimed, untimedEnglish] : [spoken, spokenEnglish];
-    if (u.searchParams.has("tlang")) return route.fulfill({ body: auto ? saidEnglish : english });
-    const key = u.searchParams.get("v") + u.searchParams.get("lang");
+    const key = u.searchParams.get("v") + u.searchParams.get("lang") + (u.searchParams.get("tlang") ?? "");
     asked[key] = (asked[key] ?? 0) + 1;
+    if (key === "untimedjaen" && asked[key] === 1) return route.fulfill({ status: 429, contentType: "text/html", body: "<html>Too many requests" });
+    if (u.searchParams.has("tlang")) return route.fulfill({ body: auto ? saidEnglish : english });
     route.fulfill({ body: key === "firstja" && asked[key] === 1 ? "" : u.searchParams.get("lang") !== "ja" ? english : auto ? said : u.searchParams.get("name") ? kana : japanese }); // the very first answer is empty
   });
   const p = await context.newPage();
@@ -182,7 +183,8 @@ const overlaps = (line) => line.evaluate((e) => {
     r.selectNode(n);
     for (const b of r.getClientRects()) {
       const air = (b.height - size) / 2;
-      texts.push({ s: n.data, box: n.parentElement.closest(".ct-row").getBoundingClientRect(), left: b.left, right: b.right, top: b.top + air, bottom: b.bottom - air });
+      const edge = n.parentElement.tagName === "RUBY" ? Math.max(0, b.width - n.data.length * size) / 2 : 0; // a kanji's box is as wide as its reading
+      texts.push({ s: n.data, box: n.parentElement.closest(".ct-row").getBoundingClientRect(), left: b.left + edge, right: b.right - edge, top: b.top + air, bottom: b.bottom - air });
     }
   }
   const means = [...e.querySelectorAll(".ct-mean")].map((m) => ({ s: `(${m.textContent})`, box: m.closest(".ct-row").getBoundingClientRect(), ...m.getBoundingClientRect().toJSON() })); // with the gap beside them
@@ -436,6 +438,9 @@ async function oneVideo(context, shots) {
   await word("ちょっと").click();
   await button("Help me with this word").click();
   await soon("a kana word can get help too", () => word("ちょっと").textContent(), "ちょっとa little; hey, wait");
+  await seek(34, "その後");
+  await explains("アメリカ人", "アメリカ人 アメリカじん");
+  await explains("その後", "その後 そのごafter that");
   await seek(58, "ジョン");
   await explains("田中", "田中 たなか", "Probably a family name.");
   await explains("ジョン", "Probably a name.", "jeon");
@@ -641,7 +646,7 @@ async function moreVideos(context) {
   await p.evaluate(() => { document.querySelector("video").currentTime = 21; });
   await until("…and still shows the subtitles", () => document.querySelector("#ct-box .ct-jp").textContent.includes("洗濯物"));
   check((await fontSize()) === 23, "…in their own look", await fontSize());
-  for (const [t, rows] of [[39, "それからぐっすり寝た。"], [40.2, "それからぐっすり寝た。,夜中"], [42, "夜中"]]) {
+  for (const [t, rows] of [[39, "その後アメリカ人はぐっすり寝た。"], [40.2, "その後アメリカ人はぐっすり寝た。,夜中"], [42, "夜中"]]) {
     await p.evaluate((t) => { document.querySelector("video").currentTime = t; }, t);
     await soon("…also of lines that the dictionary never saw, one or two at a time", () => p.locator("#ct-box .ct-row > span").allTextContents().then(String), rows);
   }
@@ -927,7 +932,7 @@ async function withoutWordTimes(context) {
   p.on("console", (m) => log.push(m.text()));
   await p.evaluate(() => endAd());
   await p.evaluate(() => document.querySelector("video").play());
-  await until("a video without word times starts by itself", () => document.querySelector("#ct-box .ct-en")?.textContent);
+  await until("a video without word times starts by itself, and its English comes although YouTube refused it at first", () => document.querySelector("#ct-box .ct-en")?.textContent);
   check(log.some((x) => x.includes("ja captions: 9 lines, automatic, without word times")), "the console says that YouTube sent no word times", log);
   const weather = "Today the weather's so nice that I'm going to walk to the sea with a friend.";
   await plays(p, [

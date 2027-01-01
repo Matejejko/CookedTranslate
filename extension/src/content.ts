@@ -24,6 +24,7 @@ import {
   type Unit,
   videoAt,
   type Word,
+  toHiragana,
 } from "./engine";
 import { button, DEFAULTS, el, setting, show } from "./form";
 
@@ -431,7 +432,9 @@ function wordNodes(u: Unit): Node[] {
     const what = best ? "Probably a name. As a word:" : u.name ? `Probably ${u.name}.` : "Not in the dictionary. Maybe a name?";
     return [title(u.s, u.r), el("div", "", what), ...u.entries.map(also), foot];
   }
-  return [title(best.w, best.r), el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))), ...others.map(also), foot];
+  // The title reads a word as it's read above it: その後 is そのご there, and そのあと to the dictionary. But アメリカじん keeps its katakana.
+  const other = best.w === u.s && !u.num && u.r && u.r !== toHiragana(best.r);
+  return [title(best.w, other ? u.r : best.r), el("ol", "", ...best.senses.map((s) => el("li", "", s.join("; ")))), ...others.map(also), foot];
 }
 
 /** The one question at the first start. */

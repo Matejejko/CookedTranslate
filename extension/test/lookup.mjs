@@ -51,7 +51,7 @@ for (const miss of misses.slice(0, Number(process.argv[2] ?? 0))) console.log(" 
 // each with a part of its first meaning: in kana, where words are easy to mix up (どう: "how" or "temple").
 const common = {
   動詞: "いる to be, ある to be, する to do, なる to become, くる to come, いく to go, みる to see, いう to say, とる to take, " +
-    "やる to do, つく to stick, かける to hang, つける to attach, しまう to finish, あげる to raise, せる to make, てる to be",
+    "やる to do, つく to stick, かける to pour, つける to put on, しまう to finish, あげる to raise, せる to make, てる to be",
   名詞: "こと thing, もの thing, ところ place, とき time, ほう side, ため for, よう like, わけ reason, うち one's, " +
     "はず should, まま as it is, つもり intention, たち plural, せい because of, さん Mr, くん Mr, これ this, それ that, " +
     "ここ here, そこ there, どこ where, なん what, だれ who, わたし I;, ぼく I;, みな everyone, いつ when, いま now",

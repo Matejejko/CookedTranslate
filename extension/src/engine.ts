@@ -228,7 +228,7 @@ export function japaneseTrack(playerResponse: any): CaptionTrack | undefined {
 export interface Word {
   s: string; // surface, as written in the line
   r: string; // reading in hiragana; "" when the surface has no kanji
-  l: string; // dictionary form: marks are kept per dictionary form, so 行っ and 行きます share one
+  l: string; // dictionary form: marks are kept per dictionary form, so 行っ and 行きます share one. In a unit: see markOf
   p: string; // part of speech, as kuromoji names it; "人名" for people's names, "名" for what may be one, "副詞化" for the に of 非常に
   num: boolean; // number or counter: read one by one (一人 as いち + にん, not ひとり), so its reading isn't shown
   aux: boolean; // a name, an ending or a helper verb (食べて+いる): no word to learn if it's in kana
@@ -362,12 +362,12 @@ const SAID: Record<string, string> = {
   島中: "しまじゅう", 家中: "いえじゅう", その後: "そのご", その他: "そのた", 灯: "ひ", 真中: "まんなか", 兄妹: "きょうだい",
   出ろ: "でろ", 何分: "なんぷん", 来ら: "こら", 熱そ: "あつそ", 餃子: "ぎょうざ", 未だ: "いまだ", 幅広: "はばひろ",
   集っ: "つどっ", 女: "おんな", 三分: "さんぷん", 三位: "さんい", 百歳: "ひゃくさい",
-  顏: "かお", 火傷: "やけど", 金星: "きんせい", 物心: "ものごころ", お家: "おうち", 肋骨: "ろっこつ", 傍: "そば", 値: "あたい", 完治: "かんち", 何人: "なんにん", 達: "たち", 潜り: "もぐり", 端: "はし",
+  顏: "かお", 火傷: "やけど", 金星: "きんせい", 物心: "ものごころ", お家: "おうち", 肋骨: "ろっこつ", 傍: "そば", 値: "あたい", 我: "われ", 一玉: "ひとたま", 河原: "かわら", 北館: "きたかん", 西館: "にしかん", 増毛: "ぞうもう", 完治: "かんち", 何人: "なんにん", 達: "たち", 潜り: "もぐり", 端: "はし",
 };
 
 // What stands before 方 when it's a person: チャンネル登録してない方は, 初めての方も. Elsewhere it's a side: 右の方に, 悪い方に.
 const WHO =
-  "(た|[たてい]る|ない|ある|たい|される|する|なる|れる|[とっ]て?いう|って|詳しい|[欲ほ]しい|[苦上下]手な|好きな|得意な|必要な|(不安|心配)な|(希望|初めて|お持ち|ご存[知じ]|お考え|多く|大半|[全す]べて|全て|一般|他|ほか|以外|" +
+  "(た|[たてい]る|ない|ある|たい|される|する|なる|れる|[とっ]て?いう|って|詳しい|[欲ほ]しい|[苦上下]手な|好きな|得意な|くださる|下さる|必要な|(不安|心配)な|(希望|初めて|お持ち|ご存[知じ]|お考え|多く|大半|[全す]べて|全て|一般|他|ほか|以外|" +
   "海外|国外|外国人?|地元|メンバー|[頭腰]痛|住民|身内|家族|スタッフ|ファン|お店|視聴者|リスナー|デザイナー|[者師員]|[作専門政]家|[学先校]生|[男女]性|高齢|年配|年寄り|一人暮らし)の)";
 // Words that are read differently next to certain others: dictionary form, where (_ is the word itself), what to replace, by what.
 // PURE, here and below, keeps a table out of the scripts that don't use it.
@@ -400,14 +400,18 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["沢山", /(?<![具子盛り])_/, "だく", "たく"],
   ["大分", /_(?![県市駅はがのにでとへ間・]|行き|発(?!生)|空港)/, /.+/, "だいぶ"], // 大分良くなった; else the city Ōita
   ["方", /[こそあ]の_(?!が)/, "ほう", "かた"], // この方は先生です: a person
+  ["方", /(いろんな|(様々|さまざま|色々|いろいろ)な)_/, "ほう", "かた"],
   ["方", new RegExp(`(?<=${WHO})_(は|も|から|と|の|なら|、|向け)|(?<=${WHO})(?<!(の|が)(する|いる|来る|くる|見える))_に`), "ほう", "かた"],
   ["方", /_が(おら|おり|いらっしゃ|い(ます|た|て|れば|る))|_も(おら|おり|いらっしゃ)/, "ほう", "かた"], // 知ってる方がいたら
   ["方", /[うくぐすつぬぶむる]_は/, "ほう", "かた"], // 気になる方は
-  ["方", /(ある|[てい]る|たい)_で(?!き)|(て(い|くれ)?る|(くださっ|いただい|くれ)た)_\s*$/, "ほう", "かた"], // この動画を見ている方
+  ["方", /(ある|[てい]る|たい)_で(?!き)|(て(い|くれ|くださ|下さ)?る|(くださっ|いただい|くれ)た)_\s*$/, "ほう", "かた"], // この動画を見ている方
   ["方", /(?<!より.*)(外国人|お客(さん|様)|視聴者|リスナー|スタッフ|ファン|労働者)の_が(?!.{0,6}(多|少|い[いっ]|良|よ[いかさ]|強|上|高|楽|大|好))/, "ほう", "かた"], // else a comparison
   ["来る", /_(?![\d０-９一二三四五六七八九十])/, "きたる", "くる"], // 来る途中, but 来る五月
   ["日", /(?<![\d０-９一二三四五六七八九十百何数])_([ぁ-ん、。\s]|$)/, /にち|び/, "ひ"],
   ["病", /_に(伏|倒|かか|冒|侵|苦)/, "びょう", "やまい"],
+  ["仏", /_([ぁ-ん、。]|$)/, /.+/, "ほとけ"], // Buddha; else France: 仏大統領
+  ["振り", /[年月日間]_/, "ふ", "ぶ"], // 十年振り
+  ["行", /[\d０-９一二三四五六七八九十何]_/, "こう", "ぎょう"], // 3行目
   ["均", /(100|１００|百)_/, /.+/, "きん"], // 100均
   ["月", /[\d０-９]_/, "つき", "がつ"], // 5月
   ["半月", /_(切|型|形|板|状|を描)/, /.+/, "はんげつ"], // a half-moon; else half a month
@@ -416,7 +420,8 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
   ["兄", /_/, /^けい$/, "あに"],
   ["水", /[ぁ-ん、。]_/, "すい", "みず"],
   ["描く", /_(?!れ)/, "えが", "か"],
-  ["空く", /(腹|なか)[がもは]?\s?_/, "あ", "す"], // お腹空いた
+  ["空く", /(腹|なか|道路?|電車|車内|店内)[がもは]?\s?_/, "あ", "す"], // お腹空いた
+  ["次", /(?<![\da-z０-９一二三四五六七八九十])_[ぁ-ん、]/i, "じ", "つぎ"], // ひとまず次の電車, but n次の
   ["開く", /(?<!(を|花|差|シュート|[展宴会]|会議|ページ|パーティー?|傘|心)[^。、]{0,12})(_(?!れ|[ますうき始続]|.{0,4}閉)|[がもは]\s?_(?!れ|.{0,4}閉))/, "ひら", "あ"], // ドアが開いた, but 本を開いた
   ["被る", /(?<!(損害|被害|迷惑|影響|恩恵)を)_/, "こうむ", "かぶ"], // 帽子を被る
   ["抱く", /([感心念意疑問夢望恨憧安満味待怒思想象志情見妬]|憎しみ|恨み|あこがれ|憧れ|思い|想い|疑い)を_/, /^だ/, "いだ"], // a feeling; else a person
@@ -473,7 +478,7 @@ const SAID_WHERE: [l: string, where: RegExp, from: string | RegExp, to: string][
 // "tiger", and 李 isn't a plum. They get their reading, but no meaning. Longer ones first.
 const NAMES =
   "文むん在じぇ寅いん 李い在じぇ明みょん 尹ゆん錫そん悦にょる 朴ぱく槿く恵ね 金きむ正じょん恩うん 習しゅう近平きんぺい 羽生はぶ善治よしはる 羽生はにゅう結ゆ弦づる 大谷おおたに翔しょう平へい 髙たか橋はし海人かいと 高橋たかはし海人かいと " +
-  "首しゅ里り 髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 神宮寺じんぐうじ 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
+  "首しゅ里り 髙たか橋はし 魔ま理沙りさ 錬れん金石きんせき 錬れん金きん 紫しょ耀う 李り 尹ゆん 朴ぱく 神宮寺じんぐうじ 本田ほんだ 羽生はにゅう 大谷おおたに 菅すが 髙たか 﨑さき 太郎たろう 霊夢れいむ 郎ろう 奈な";
 
 // Written the same, but another word: as it stands in the line, where (_ is the word itself), its dictionary form and its
 // reading here. The first that fits counts. "助詞" is for what's no word at all: それで in それでいい.
@@ -544,6 +549,7 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["等", /われ_/, "等", "ら", "助詞"],
 
   ["それで", /_(いい|よい|良|十分|大丈夫|OK|構わ|かまわ)/, "それで", "", "助詞"],
+  ["向い", /_て/, "向く", "むい"], // not 向う: 右を向いて, あなたに向いてる
   ["ところが", /(いう|[のなるいどん]\s?|た)_/, "ところが", "", "助詞"], // 面倒なところが: the tiresome part, not "however"
   ["ないし", /て_/, "ないし", "", "助詞"],
   ["くるん", /て_/, "くるん", "", "助詞"],
@@ -557,6 +563,15 @@ const MISTAKEN: [s: string, where: RegExp, l: string, r: string, p?: string][] =
   ["とか", /_(?!な[いかき])/, "とか", "", "助詞"],
   ["とかし", /(?<![をにでくと]\s?)_/, "とかし", "", "助詞"], // 食べたりとかして
   ["やら", /_\s?(な[いきくけ]|[ずせれ])/, "やる", ""], // これやらなきゃ
+  ["はい", /(?<!を\s?)_で/, "はい", "", "感動詞"], // はいでは; but 皮をはいで is 剥ぐ
+  ["す", /ー_/, "す", "", "助詞"], // いただきまーす
+  ["し", /_ー/, "し", "", "助詞"], // しーっかり
+  ["例え", /_(だ(?!と)|です)/, "例え", "たとえ", "名詞"], // いい例えだ
+  ["耀く", /紫_ん/, "耀く", "うく", "人名"], // 紫耀くん
+  ["例え", /_(?![はがもをにでとの方話だ])[^。、]{1,12}[てでと]も/, "たとえ", "たとえ", "副詞"], // 例え失敗しても: even if
+  ["かって", /(なん|何)で\s?_/, "かって", "", "助詞"], // なんでかっていうと
+  ["かっ", /(なん|何)で\s?_て(?![きくもるあ]|い(?!う))/, "かっ", "", "助詞"],
+  ["我", /_(?=\p{Script=Han}|[ァ-ヶ])/u, "我が", "わが", "連体詞"], // 我チーム, but 我は
   ["はね", /_(?![たてる]|な[いか])/, "はね", "", "助詞"], // これはね
   // Pieces of something else: はいでは, やればいいんです, 住んでたんです, といいね.
   ...("んじゃ はいで ばいいん いいよっ くださ くらい あさん うう うぅ うし たん とう でん てい すか いね とい らん ちん").split(" ").map((s): [string, RegExp, string, string, string] => [s, /_/, s, "", "助詞"]),
@@ -580,6 +595,21 @@ const STEM = /* @__PURE__ */ readings(
   "高たか 強つよ 弱よわ 長なが 短みじか 速はや 苦にが 旨うま 良よ 悪わる 寒さむ 熱あつ 重おも 軽かる 近ちか 痛いた 古ふる 薄うす 堅かた 臭くさ 尊とうと 賢かしこ 酷ひど 幼おさな",
 );
 
+// The sound of these changes behind some numbers: 1本 is いっぽん, 3本 さんぼん, 10分 じゅっぷん.
+const COUNTED: Record<string, [sound: string, after1: string, after3: string]> = {
+  本: ["ほ", "ぽ", "ぼ"], 匹: ["ひ", "ぴ", "び"], 杯: ["は", "ぱ", "ば"], 分: ["ふ", "ぷ", "ぷ"], 分間: ["ふ", "ぷ", "ぷ"], 発: ["は", "ぱ", "ぱ"], 泊: ["は", "ぱ", "ぱ"],
+};
+
+/** How a word is read behind a number in digits. In kanji, the dictionary knows it: 一本. */
+function counted(number: string, { s, r }: Word): string {
+  if (/^人組?$/.test(s)) return /(^|\D)[12]$/.test(number) ? r.replace("にん", "り") : r; // ひとり
+  if (/^日間?$/.test(s)) return /(^|\D)([2-9]|10|[12]4|20)$/.test(number) ? r.replace("にち", "か") : r; // ふつか
+  const [sound, after1, after3] = COUNTED[s] ?? [];
+  if (!sound) return r;
+  if (/([168]|[1-9]00?)$/.test(number) || (/^分/.test(s) && /4$/.test(number))) return r.replace(sound, after1!);
+  return /(3|000)$/.test(number) ? r.replace(sound, after3!) : r;
+}
+
 const told = ({ s, l }: Word): boolean => s in SAID || SAID_WHERE.some(([word]) => word === l);
 
 /** The tokens of one line -> its words. */
@@ -590,7 +620,7 @@ export const toWords = (tokens: Token[]): Word[] =>
     // 森 is a name before さん or a first name, and a forest elsewhere.
     if (t.pos_detail_1 === "固有名詞" && !/^[達笑]$/.test(w.s) && [t, before, tokens[i + 1]].filter((x) => x?.pos_detail_2 === "人名").length > 1) w.p = "人名";
     else if (before?.pos_detail_2 === "人名" && KANJI.test(before.surface_form) && /^[里花恋人樹衣依子偉喜実利介志夢峰桜也蔵史斗紗心士臣香音]$/.test(w.s)) Object.assign(w, { p: "人名", r: "", aux: true }); // 朱瑛+里, 中島健+人: nobody knows how it's read
-    else if (t.pos_detail_3 === "名" && !SAID[w.s] && !INSTEAD[w.s]) w.p = "名";
+    else if ((t.pos_detail_3 === "名" || (t.pos_detail_3 === "姓" && /^\p{Script=Han}{2,}$/u.test(w.s))) && !SAID[w.s] && !INSTEAD[w.s]) w.p = "名"; // 山本 isn't "foot of a mountain", but スマート is "smart"
     else if (t.pos_detail_1 !== "接尾") w.r = SAID[w.s] ?? w.r; // endings are fine: 三年間 is …かん
     else if (w.s === "家" && (before?.pos_detail_2 === "人名" || /^[ァ-ヶー]+$/.test(before?.surface_form ?? ""))) w.r = "け"; // 山田家
     else if (before && (/動詞|副詞可能|代名詞/.test([before.pos, before.pos_detail_1, before.pos_detail_2].join()) || /^(本当|ほんと|マジ|普通|自分|いくら|かなり|誰か|毎日|朝|[春夏秋冬]|週間|時間|[日時分年匹]|[^\p{L}\p{N}]+)$/u.test(before.surface_form)))
@@ -790,65 +820,91 @@ export const GRAMMAR: Record<string, string> = {
   っていう: "called; that", ていう: "called; that", とかいう: "called, some", といった: "such as", など: "and so on, etc.", なんて: "things like; such",
   なんか: "something like", かも: "might, maybe", より: "than; from", ずつ: "each, at a time", さえ: "even", すら: "even", こそ: "especially, indeed",
   だって: "even; they say; but", のみ: "only", とともに: "together with", にて: "at, in", をもって: "with, by", かしら: "I wonder", かな: "I wonder", かなあ: "I wonder",
-  っけ: "..., was it?", もん: "because, you see", ものの: "although", だの: "and so on, and", やら: "and so on, and", なり: "or; as soon as", つつ: "while",
-  なら: "if; as for", べき: "should", べく: "in order to", らしい: "seems, apparently", らしく: "seems, apparently", らしかっ: "seems, apparently",
+  っけ: "..., was it?", もん: "because, you see", ものの: "although", だの: "and so on, and", やら: "and so on, and", なり: "in one's way; or", つつ: "while",
+  なら: "if; as for", べき: "should", べく: "in order to", らしい: "seems; typical of", らしく: "seems; typical of", らしかっ: "seems; typical of",
   だろ: "right?, probably", でしょ: "right?, probably", たい: "to want to", たく: "to want to", たかっ: "to want to", なきゃ: "must; if not",
-  なけれ: "", なく: "", ない: "", か: "",
+  なけれ: "", なく: "", ない: "", か: "", ざる: "",
 };
 const isGrammar = ({ s, p }: Word): boolean => /^助/.test(p) && s in GRAMMAR;
 
 // Words that mean something else behind て, and そう behind 高 (高そう) and 高い (高いそう).
 const BEHIND: Record<string, string> = /* @__PURE__ */ Object.fromEntries(
   ([
-    ["みる 見る", "to try"], ["おく 置く とく どく", "to do in advance"], ["しまう ちゃう じゃう ちまう", "to end up, to finish"], ["くれる", "to do for me"],
-    ["もらう 貰う いただく 頂く", "to have someone do"], ["あげる 上げる", "to do for someone"], ["やる", "to do, do for others"], ["いく 行く ゆく てく", "to go; to go on"], ["てる でる とる どる", "to be ...-ing"],
+    ["みる 見る", "to try"], ["おく 置く とく どく", "to do in advance"], ["しまう ちゃう じゃう ちまう", "to end up, to finish"], ["くれる くださる 下さる", "to do for me"],
+    ["もらう 貰う いただく 頂く", "to have someone do"], ["もらえる 貰える", "can have someone do"], ["いただける 頂ける", "could you; can get"], ["あげる 上げる", "to do for someone"], ["やる", "to do, do for others"], ["いく 行く ゆく てく", "to go; to go on"], ["てる でる とる どる", "to be ...-ing"],
     ["くる 来る", "to come; to start to"], ["ある", "to have been done"], ["いる おる いらっしゃる", "to be; to be ...-ing"], ["ほしい 欲しい", "to want you to"],
     ["から", "after, since"], ["高そう", "looks, seems"], ["高いそう", "they say, I hear"],
   ] as const).flatMap(([words, meaning]) => words.split(" ").map((w) => [w, meaning])),
 );
 
+/** The word before i. A word in kana can go on behind a line break: 支えて + くれる. But 行って + 見る can be "to see". */
+const wordBefore = (words: Word[], i: number): string | undefined =>
+  (/^[ぁ-ん]/.test(words[i]!.s) ? words.slice(0, i).reverse().find((w) => w.s.trim()) : words[i - 1])?.s;
+
+const behind = (words: Word[], i: number): string | undefined => {
+  const { l, aux } = words[i]!, before = wordBefore(words, i);
+  return (aux && /^[てでとどちじ]/.test(l)) || (aux && /[てで]$/.test(before ?? "")) || before === "て" ? BEHIND[l] : undefined;
+};
+
+// Behind a number, many words only count: 2本 is no book, 3つ目 no eye.
+const COUNTERS: Record<string, string> = {
+  本: "counter for long things, films", 目: "the ...th", 着: "...th place; counter for suits", 発: "counter for shots and hits", 弾: "part, round",
+  体: "counter for figures, bodies", 番手: "the ...th in line", 足: "pairs of shoes or socks", 元: "yuan", 円: "yen", 行: "line, row", 部: "part; copies",
+  年間: "for ... years", 食: "meals", 連: "... in a row", 回分: "enough for ... times", 秒間: "seconds", 寸: "about 3 cm", ぺん: "times",
+};
+
 /** What word i means where it stands, if that's not what the dictionary has for the word alone. */
 function meansHere(words: Word[], i: number): string | undefined {
-  const { s, l, p, aux } = words[i]!, before = words[i - 1]?.s ?? "";
+  const { s, l, p, num } = words[i]!, before = words[i - 1]?.s ?? "", next = words[i + 1]?.s ?? "";
   if (/^高/.test(p)) {
     // The tokenizer also says 高い of the そう in はい、そうです and いけそう, and 高 of the one in あれそうなの.
     if (/^([こそあど]れ|はい|です|ます)?$|\P{L}$/u.test(before)) return "so, like that; right";
     return BEHIND[/[うくぐすつぬぶむるいただ]$/.test(before) ? p : "高そう"];
   }
-  if (BEHIND[l] && ((aux && /^[てでとどちじ]/.test(l)) || (aux && /[てで]$/.test(before)) || before === "て")) return BEHIND[l];
-  return isGrammar(words[i]!) ? GRAMMAR[s] : undefined;
+  if (/^(ください|下さい)$/.test(s) && !/^ま[しす]/.test(next)) return "please";
+  if (s === "ところ" && /^(だっ|でし)$/.test(next) && /[うくぐすつぬぶむる]$/.test(before) && !/^(いる|てる|でる|ある|([こそど]う|と)いう|違う|思う|見える|できる)$/.test(words[i - 1]!.l)) return "about to, nearly"; // 死ぬところだった
+  if (/^[付つ]ける$/.test(l) && words.slice(0, i).map((w) => w.s).join("").trimEnd().endsWith("お気を")) return "to be careful";
+  if (s === "なり" && isGrammar(words[i]!) && /[うくぐすつぬぶむる]$/.test(before)) return "as soon as; or";
+  if (s === "もん" && /んな$/.test(before)) return "thing"; // こんなもんじゃない
+  if (s === "あの" && (!next || /^(これ|それ|あれ|ここ|そこ|私|僕|俺|今|今日)$/.test(next) || !/^(名詞|形容詞|接頭詞|連体詞)$/.test(words[i + 1]!.p))) return "um, you know"; // あのね
+  if (s === "中" && /^(明日|今年)$/.test(before)) return "by the end of";
+  if (/^(後|あと)$/.test(s) && !before && next === "、") return "also; after";
+  if (s === "せっかく" && /^(だ|な|です|でし|だから|なら|なん)$/.test(next)) return "since we're at it";
+  if (l === "うる" && /[きしりえ]$/.test(wordBefore(words, i) ?? "")) return "can, be possible"; // なりうる isn't "to sell"
+  return behind(words, i) ?? (num ? COUNTERS[s] : isGrammar(words[i]!) ? GRAMMAR[s] : undefined);
 }
 
 // Common words that the ranking below gets wrong or can't find: what to look up first instead, for the word as it stands in
 // the line or for its dictionary form. Add to it when users report one.
 const INSTEAD: Record<string, string> = {
   だれ: "誰", たたえる: "称える", もの: "物", つく: "付く", に関する: "関する", を通じて: "通じて", 意外と: "意外",
-  熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", なんか: "何か", ママ: "お母さん", 出ろ: "出る", なれる: "なる",
+  熱す: "熱する", 反す: "反する", 没す: "没する", 発す: "発する", ラン: "ラン", しかして: "もしかして", なんか: "何か", ママ: "お母さん", 出ろ: "出る", なれる: "なる",
+  今一: "今一", 小鹿: "小鹿", 東口: "東口", 西口: "西口", 白子: "白子", 本丸: "本丸", // the tokenizer says they're family names
   すごく: "すごく", 凄く: "凄く", 推し: "推し", 突き当たり: "突き当たり", 効きめ: "効き目", 集っ: "集う", 均: "百均", 染む: "染みる", 熱そ: "熱い",
   本当は: "本当", 何らかの: "何らか", きょう: "今日", きのう: "昨日", いつか: "何時か", はか: "墓", くま: "熊", やむ: "止む", さい: "際", わし: "儂",
-  とかす: "溶かす", ひく: "引く", さく: "咲く", とじる: "閉じる", へる: "減る", ばん: "番",
+  とかす: "溶かす", 危うく: "危うく", あやうく: "危うく", 憎まれる: "憎む", にくまれる: "憎む", おおわれる: "覆う", 休まれる: "休む", ひく: "引く", さく: "咲く", とじる: "閉じる", へる: "減る", ばん: "番",
 };
 
 // Common words whose usual meaning isn't the dictionary's first one (肉: "flesh"), or has only a long text there. This is
 // shown first instead. At most 20 letters. 額|がく means 額 only where it's read がく. Add to it when users report a word.
 export const USUAL: Record<string, string> = {
   凄い: "amazing, really", すごい: "amazing, really", 酷い: "terrible", ひどい: "terrible", 美味しい: "delicious, good", 美味い: "delicious", 旨い: "delicious",
-  為: "for, because of", ため: "for, because of", "日|にち": "day", 摘発: "crackdown", 汗を流す: "to sweat, work hard", 間: "between; while", 後: "after, later", 先: "ahead, first; tip", 周り: "around", 他: "other, else",
+  為: "for, because of", ため: "for, because of", "日|にち": "day", 摘発: "crackdown", 汗を流す: "to sweat; wash off", 間: "between; while", 後: "after, later", 先: "ahead, first; tip", 周り: "around", 他: "other, else",
   別: "another, separate", 問題: "problem, issue", 心: "heart, mind", 言葉: "word, language", 相手: "the other person", 敵: "enemy", 連中: "those guys",
-  大丈夫: "all right, okay", 無理: "impossible", 早い: "early, quick", 大変: "difficult, very", 楽: "easy, comfortable", 平気: "fine, not bothered",
-  最低: "worst, lowest", 失礼: "rude; excuse me", 不思議: "strange, mysterious", 微妙: "subtle, so-so", 変態: "pervert", 懐かしい: "nostalgic",
+  大丈夫: "all right, okay", 無理: "impossible; too much", 早い: "early, quick", 大変: "difficult, very", 楽: "easy, comfortable", 平気: "fine, not bothered",
+  最低: "worst; at least", 失礼: "rude; excuse me", 不思議: "strange, mysterious", 微妙: "subtle, so-so", 変態: "pervert", 懐かしい: "nostalgic",
   苦手: "bad at; to dislike", 得意: "good at", 正直: "honestly", 結構: "quite; fine, enough", 全く: "completely", 相当: "considerable", 実は: "actually",
   必ず: "surely, always", 急に: "suddenly", 突然: "suddenly", 一緒: "together", 改めて: "again", 何とか: "somehow, manage to", 一旦: "once, for now", 今度: "next time; this time",
-  今更: "too late now", 御: "(polite prefix)", 下さる: "please", 肉: "meat, flesh", 土産: "souvenir, gift", 携帯: "mobile phone", 弾: "bullet",
-  核: "core, nucleus", 曲: "song, tune", 商品: "product, goods", 特典: "bonus", 会場: "venue", 上司: "boss", 主人: "husband, master",
-  監督: "director, coach", 風邪: "a cold", 格好: "look, appearance", 調子: "condition", 余裕: "room to spare", 役割: "role", 予算: "budget",
+  今更: "too late now", 御: "(polite prefix)", 下さる: "to give, do for me", 肉: "meat, flesh", 土産: "souvenir, gift", 携帯: "mobile phone", 弾: "bullet",
+  核: "nuclear; core", 曲: "song, tune", 商品: "product, goods", 特典: "bonus", 会場: "venue", 上司: "boss", 主人: "husband, master",
+  監督: "director, coach", 風邪: "a cold", 格好: "look, appearance", 調子: "condition", 余裕: "room to spare; easy", 役割: "role", 予算: "budget",
   年金: "pension", 課題: "challenge, task", 責任: "responsibility", 苦労: "hardship, trouble", 被害: "damage", 感動: "being moved",
   緊張: "nervous, tension", 納得: "being convinced", 楽しみ: "fun, looking forward", 差別: "discrimination", 指示: "instructions",
   評価: "evaluation, rating", 解決: "solution", 対応: "handling, response", 実施: "carrying out", 中止: "cancellation", 採用: "adoption, hiring",
   勤務: "work, duty", 訪問: "visit", 運転: "driving", 治療: "treatment", 回復: "recovery", 整形: "plastic surgery", 保管: "storage",
   通信: "communication", 共有: "sharing", 設定: "setting", 更新: "update, renewal", 検索: "search", 登録: "registration", 限定: "limited",
   企画: "plan, project", 公開: "making public", 披露: "showing", 登場: "appearance, entrance", 応援: "cheering, support", 大会: "tournament, contest",
-  勝負: "game, match", 攻略: "strategy", 課金: "paying in a game", 了解: "understood, OK", ご覧: "see, look at", 撮影: "filming, photography",
+  勝負: "game, match", 攻略: "beating; strategy", 課金: "paying in a game", 了解: "understood, OK", ご覧: "see, look at", 撮影: "filming, photography",
   再生: "playback, rebirth", 配信: "streaming", 投稿: "post", 実況: "live commentary", 撮る: "to photograph, film", 描く: "to draw, paint",
   焼く: "to burn, bake, grill", 渡す: "to give, hand over", 差し上げる: "to give", 任せる: "to leave to someone", 合う: "to fit, match",
   出る: "to come out, leave", 空く: "to be empty, free", 休む: "to rest, be absent", 迷う: "to hesitate, be lost", 倒す: "to beat, knock down",
@@ -876,23 +932,23 @@ export const USUAL: Record<string, string> = {
   どうして: "why, how", だって: "because, but, even", なんとも: "nothing, quite", 何とも: "nothing, quite",
   ただ: "only, just, free", 只: "only, just, free", 唯: "only, just, free", どうやら: "it seems, somehow", 如何: "how", 大方: "mostly, probably",
   万一: "just in case", 万が一: "just in case", 一番: "the most, number one", 一方: "on the other hand", 他方: "on the other hand",
-  一時: "for a while, once", 一見: "seemingly", 一面: "one side, front page", 一気: "in one go", 途端: "as soon as", 前: "before, ago; front", 無い: "not there, none",
+  一時: "for a while, once", 一見: "seemingly", 一面: "all over; one side", 一気: "in one go", 途端: "as soon as", 前: "before, ago; front", 無い: "not there, none",
   おかげ: "thanks to", お陰: "thanks to", お蔭: "thanks to", せい: "because of, fault", 所為: "because of, fault",
-  くださる: "please", ちょうだい: "please give me", 頂戴: "please give me", おいで: "come here", いらっしゃい: "welcome, come in",
+  くださる: "to give, do for me", ちょうだい: "please give me", 頂戴: "please give me", おいで: "come here", いらっしゃい: "welcome, come in",
   ごちそうさま: "thanks for the meal", しょうがない: "it can't be helped", 仕方がない: "it can't be helped", 仕方ない: "it can't be helped", すまない: "sorry", 済まない: "sorry", 承知: "understood, consent",
   あいつ: "that guy", そいつ: "that guy", こいつ: "this guy, this one", やばい: "crazy, bad, awesome",
   うまい: "good, delicious", めちゃくちゃ: "super; a mess", 滅茶苦茶: "super, messed up", 無茶苦茶: "super, messed up",
   嫌: "dislike, don't want", 元気: "fine, healthy", 丈夫: "strong, durable", 遅い: "late; slow", 険しい: "steep, severe", 卑しい: "vulgar, greedy",
   緩やか: "gentle, gradual", 不良: "bad, delinquent", 本格: "genuine, serious",
   背: "back, height", 横: "side, beside", 脇: "side, armpit", "額|がく": "amount", 仏: "Buddha",
-  "中|じゅう": "all over, throughout", "中|ちゅう": "during, while", "様|よう": "way, manner, like", 振り: "pretence, swing", 気味: "a touch of, feeling",
+  "中|じゅう": "all over, throughout", "中|ちゅう": "during; within", "様|よう": "way, manner, like", 振り: "pretence, swing", 気味: "a touch of, feeling",
   万: "ten thousand", 級: "class, level", 課: "section, department", 計: "total, plan", 句: "phrase, verse",
   式: "ceremony, formula", 性: "-ness; sex, gender", 巻: "volume, roll",
   牛: "cow, beef", 豆: "beans", 蕎麦: "soba noodles", 麻: "hemp, linen", 藁: "straw", 冠: "crown", 頂: "summit, top", 頂点: "top, peak",
   火口: "crater", 衛星: "satellite", 首都: "capital city", 縁側: "veranda, porch", 日の丸: "Japanese flag", 急行: "express train", 見晴らし: "view",
   お嬢さん: "young lady, daughter", 年寄り: "elderly person", 年寄: "elderly person", 博士: "doctor, professor", 兵隊: "soldier",
   婿: "son-in-law, groom", 横綱: "sumo grand champion", 司会: "host, presenter", 極楽: "paradise", 禅: "Zen", 還暦: "60th birthday",
-  故障: "breakdown", 注意: "caution, attention", 工夫: "clever idea, trick", 素質: "talent, potential", 催促: "urging, demand", 万歳: "hurray, long live",
+  故障: "breakdown", 注意: "caution, attention", 工夫: "clever idea, trick", 素質: "talent, potential", 催促: "urging, demand", 万歳: "hurray; both arms up",
   見舞い: "visiting the sick", 家出: "running away", 片言: "broken language", 遭難: "accident, being lost", 行政: "government",
   司法: "justice system", 取材: "reporting, interview", 創刊: "first issue", 手当て: "treatment, care", 手当: "treatment, allowance",
   定着: "taking root", 付属: "attached, included", 後の祭り: "too late now", 後の祭: "too late now", 見せ物: "show, spectacle", 見世物: "show, spectacle",
@@ -915,15 +971,15 @@ export const USUAL: Record<string, string> = {
   肉汁: "meat juices", もも肉: "thigh meat", 手羽先: "chicken wing", 角煮: "braised pork belly", 青魚: "blue-backed fish", 水気: "water, moisture",
   余熱: "residual heat", 部長: "department head", 洋服: "clothes", 留守中: "while away", 何もかも: "everything", 高校生: "high school student",
   女子高生: "high school girl", ほっと: "with relief", 帰国: "returning home", 重視: "valuing highly", 語学: "language study", 持ち物: "belongings",
-  抱える: "to hold, to carry", 背負う: "to carry on the back", 一本: "one long thing", 直後: "right after", 決勝: "the final",
+  抱える: "to hold, to carry", 背負う: "to carry on the back", 一本: "one", 直後: "right after", 決勝: "the final",
   入学式: "entrance ceremony", 受験: "taking an exam", 連れてくる: "to bring along",
   下地: "base, foundation", 系: "type, system", 丈: "length, height", 魔王: "demon king", 数: "number, several", 前後: "before/after, around",
   日本代表: "Japan national team", 采配: "command, direction", 体幹: "core of the body", 有給: "paid leave", 最終回: "final episode",
   伏線回収: "foreshadowing payoff", 作画崩壊: "badly drawn art", 遠距離恋愛: "long-distance love", 人間不信: "distrust of people",
   滑りやすい: "slippery", たまらない: "unbearable, so good", えぐい: "insane, harsh", ふわふわ: "soft, fluffy", 爆死: "failing badly",
   迫る: "to approach, press", 認める: "to admit, recognize", 鍛える: "to train, to forge", 診てもらう: "to see a doctor", 捌く: "to fillet, to handle",
-  振る: "to wave, to shake", 頂きます: "to eat, to receive", 向き合う: "to face", 甘える: "to act spoiled", 心に刺さる: "to hit home",
-  外れる: "to come off, to miss", しつける: "to train, discipline", ついてる: "attached, lucky", 塗り替える: "to repaint, to break",
+  振る: "to wave, to shake", 頂きます: "to eat, to receive", 向き合う: "to face", 甘える: "to cling, rely on", 心に刺さる: "to hit home",
+  外れる: "to come off, to miss", しつける: "to train, discipline", ついてる: "attached, lucky", 塗り替える: "to repaint; to beat",
   振り回す: "to swing, manipulate", 折り返す: "to turn back, reply", 垂らす: "to hang, to drip", 減らす: "to reduce", 切符を切る: "to issue a ticket",
   恐れ入ります: "excuse me, thank you", 不安定: "unstable", 無茶: "reckless, absurd", 適当: "suitable, sloppy", 惜しい: "so close, a pity",
   "済み|ずみ": "already done", 審判: "referee, judge", 鼻水: "runny nose", 大物: "big one, big shot", 科目: "school subject", 法: "law, method",
@@ -951,10 +1007,10 @@ export const USUAL: Record<string, string> = {
   "通り|とおり": "as, way; street", 取引: "deal, transaction", 取り引き: "deal, transaction", 実現: "making it happen", 兄弟: "siblings, brothers",
   向こう: "over there, beyond", 注目: "attention", "年|とし": "year, age", 設計: "design", 任務: "mission, duty", 無視: "ignoring", 作戦: "operation, strategy",
   邪魔: "in the way, bother", 罪: "crime, sin", 撃たれる: "to be shot", ご存知: "to know, polite", ご存じ: "to know, polite", おかしい: "strange; funny",
-  おかしな: "strange, funny", 領域: "area, territory", 隣: "next to, neighbor", 始まり: "beginning", 裏: "back, behind", 聞ける: "to hear, listen", 地獄: "hell",
-  乗せる: "to load, give a ride", 本気: "serious, for real", いずれ: "sooner or later", 製品: "product", 共感: "empathy, sympathy",
+  おかしな: "strange, funny", 領域: "area, territory", 隣: "next to, neighbor", 始まり: "beginning", 裏: "back, behind", 聞ける: "can hear, can ask", 地獄: "hell",
+  乗せる: "put on; give a ride", 本気: "serious, for real", いずれ: "sooner or later", 製品: "product", 共感: "empathy, sympathy",
   無駄: "useless, waste", 国家: "nation, state", 出て行く: "to leave, go out", 出ていく: "to leave, go out", 提供: "providing", 上手い: "good, skillful",
-  そうね: "yes; let me see", 我が: "my, our", 我: "my, our", 議員: "member of parliament", もはや: "no longer, already", 直面: "facing", 捉える: "to capture, grasp",
+  そうね: "yes; let me see", 我が: "my, our", 我: "I, me, oneself", 議員: "politician, member", もはや: "no longer, already", 直面: "facing", 捉える: "to capture, grasp",
   とらえる: "to capture, grasp", 刺す: "to stab, sting", それだけ: "only that, that much", ところが: "but, however", わずか: "only, slight", 迎える: "to welcome, meet",
   関心: "interest", 対象: "target, subject", 伴う: "to go with, involve", 出身: "comes from", それ以上: "more than that", 明るい: "bright, cheerful",
   大勢: "many people", 我慢: "patience, enduring", "地|ち": "ground, place", 障害: "obstacle, disability", 生じる: "to arise, occur", 分ける: "to divide, share",
@@ -966,25 +1022,25 @@ export const USUAL: Record<string, string> = {
   業界: "industry, business", いただける: "could you; can get", 頂ける: "could you; can get", そのうち: "sometime soon", その内: "sometime soon", 図: "figure, diagram",
   局: "office, station", 別れる: "to part, break up", 責める: "to blame", 思いやり: "kindness, compassion", 通う: "to commute, go to", そりゃ: "that, well",
   憶える: "to remember", 仕業: "someone's doing", 見つけ出す: "to find, locate", 満たす: "to fill, satisfy", 振り返る: "to look back", やって来る: "to come, arrive",
-  静かに: "quietly", 幸い: "luckily, good luck", 伝言: "message", 観客: "audience", その中: "among them, in it", 落ち着ける: "to calm down",
+  静かに: "quietly", 幸い: "luckily, good luck", 伝言: "message", 観客: "audience", その中: "among them, in it", 落ち着ける: "can relax, calm down",
   設置: "setup, installation", 魅力的: "attractive", 退屈: "boring", 挙げる: "to raise, give", 諸君: "gentlemen, everyone", 生む: "to bear, to create",
   複数: "several, multiple", 乗り越える: "to overcome", 側面: "side, aspect", 至る: "to lead to, reach", いたる: "to lead to, reach", 直す: "to fix, correct",
   時計: "clock, watch", 政策: "policy", 性格: "personality", 取れる: "to come off, can get", "留まる|とどまる": "to stay, remain", 要請: "request", 選ばれる: "to be chosen",
-  勝手に: "on one's own, freely", 潰す: "to crush", つぶす: "to crush", "時|じ": "o'clock", 厄介: "troublesome", 探る: "to search, probe",
+  勝手に: "unasked; by itself", 潰す: "to crush", つぶす: "to crush", "時|じ": "o'clock", 厄介: "troublesome", 探る: "to search, probe",
   銀河: "galaxy, Milky Way", きっかけ: "trigger, opportunity", 呼び出す: "to call, summon", 賭ける: "to bet", 職場: "workplace", 大した: "great, a big deal",
   たいした: "great, a big deal", 救助: "rescue", 今のところ: "for now, so far", ある種: "a kind of, certain", 議会: "parliament, congress", 応用: "application",
-  突き止める: "to find out, locate", 下げる: "to lower, bring down", 避難: "evacuation", 正体: "true identity", 流す: "to pour, let flow", 甘い: "sweet, naive",
+  突き止める: "to find out, locate", 下げる: "to lower, bring down", 避難: "evacuation", 正体: "true identity", 流す: "to let flow, play", 甘い: "sweet, naive",
   掛かる: "to take, hang", 可能にする: "to make possible", 処置: "treatment, measure", 有効: "effective, valid", 習う: "to learn", 覆われ: "to be covered",
   対策: "measures, solution", 天国: "heaven", 要因: "factor", 取り入れる: "to adopt, take in", 覚悟: "resolve, readiness", 言うとおり: "as you say", 言う通り: "as you say",
-  掛ける: "to hang, put on", 恋しい: "missed, longed for", 合衆国: "the United States", 番: "number, turn", 艦隊: "fleet", 何なん: "what is it?", 何なの: "what is it?",
+  掛ける: "to hang, put on", 恋しい: "to miss, long for", 合衆国: "the United States", 番: "number, turn", 艦隊: "fleet", 何なん: "what is it?", 何なの: "what is it?",
   兵: "soldier, troops", 論文: "paper, thesis", 満ちる: "to be full", 相談: "consulting, advice", 捧げる: "to offer, devote", わざわざ: "taking the trouble",
   神聖: "holy, sacred", 順調: "going well", 範囲: "range, extent", 爆破: "blowing up", 信仰: "faith", 何と: "what, how!", ものすごい: "incredible, huge",
   物凄い: "incredible, huge", もの凄い: "incredible, huge", 表示: "display", 高度: "advanced; altitude", 寄付: "donation", 見解: "view, opinion",
   よろしく: "please, kind regards", 祝福: "blessing", 優先: "priority", 事はない: "no need to; never", ことは無い: "no need to; never",
   事は無い: "no need to; never", 世間: "the world, society", 喧嘩: "fight, quarrel", 闘う: "to fight", 叩く: "to hit, knock", たたく: "to hit, knock",
   当たり前: "obvious, of course", 腹: "belly, stomach", 周辺: "surroundings, around", 従来: "conventional, so far", もらえる: "can get", 貰える: "can get", なので: "so, because",
-  付き: "with, including", 車両: "vehicle", 本人: "that very person", 語: "word, language", 必死: "desperate", 放つ: "to release, shoot", うんざり: "fed up, sick of",
-  隊: "unit, corps", 合意: "agreement", 兵器: "weapon", "島|とう": "island", 分解: "breaking down", 心から: "from the heart", おばさん: "aunt, lady", 案: "plan, idea",
+  付き: "with, including", 車両: "vehicle, train car", 本人: "that very person", 語: "word, language", 必死: "desperate", 放つ: "to release, shoot", うんざり: "fed up, sick of",
+  隊: "unit, corps", 合意: "agreement", 兵器: "weapon", "島|とう": "island", 分解: "taking apart", 心から: "from the heart", おばさん: "aunt, lady", 案: "plan, idea",
   一員: "a member", 何らかの: "some kind of", 余計: "unnecessary, extra", 以下: "or less, below", まとも: "proper, decent", 始末: "dealing with",
   争う: "to fight, compete", 背後: "behind", 飼う: "to keep as a pet", 鳴る: "to ring, sound", 身近: "close, familiar", 以降: "since, from then on",
   関与: "involvement", 不明: "unknown, unclear", 熱心: "eager, passionate", 基盤: "foundation, base", 脳内: "in the brain", 大いに: "greatly, very much", 年間: "a year, per year",
@@ -1001,7 +1057,7 @@ export const USUAL: Record<string, string> = {
   お客様: "customer, guest", 気持ち悪い: "gross, feel sick", 勢い: "force, momentum", そっくり: "exactly like", 照らす: "to light up", 真夜中: "middle of the night",
   口にする: "to say; to eat", 疑い: "doubt, suspicion", 独自: "own, unique", 再現: "recreating", よく言う: "to often say", 刻む: "to carve, cut",
   手順: "procedure, steps", 何でもない: "it's nothing", 浮気: "cheating, affair", 自慢: "bragging, pride", 優勝: "winning, victory", "薬|やく": "medicine, drug",
-  負う: "to bear, owe", 何と言う: "what to say", 撤退: "withdrawal", つらい: "hard, painful", 宣伝: "advertising", 公: "public", 一切: "all; not at all",
+  負う: "to bear, owe", 何と言う: "what to say or call", 撤退: "withdrawal", つらい: "hard, painful", 宣伝: "promotion, publicity", 公: "public", 一切: "all; not at all",
   沿う: "to go along, follow", 揃う: "to gather, match", 経る: "to go through", 鑑識: "forensics", 盲目: "blind", 開放: "opening up",
   雇われ: "to be hired", 告発: "accusation", よこす: "to hand over, send", "流|りゅう": "style, school", 融合: "fusion", 修正: "correction, fix",
   幼い: "young, childish", 革新: "innovation", 商売: "business", 阻止: "preventing, stopping", 鼓動: "heartbeat", "所|しょ": "place, office",
@@ -1016,7 +1072,7 @@ export const USUAL: Record<string, string> = {
   次々: "one after another", 礼: "thanks, bow", 健康的: "healthy", 有能: "capable", 中退: "dropping out", ううん: "no; um", 係: "person in charge",
   身につける: "to learn, wear", "産|さん": "from, made in", 投与: "giving medicine", 試練: "trial, ordeal", 航海: "voyage", いかなる: "any, whatever", 期限: "deadline",
   この先: "ahead, from now on", こなす: "to handle, manage", 向いている: "to face, be suited", "傍|そば": "side, nearby", 目を見る: "to look in the eyes",
-  "その方|そのほう": "that way", 一匹: "one animal", 参る: "to go, come", 刃: "blade, edge", "物|ぶつ": "thing, goods", 婦人: "lady, woman", やり取り: "exchange",
+  "その方|そのほう": "that way", 一匹: "one animal", 参る: "to go, come; give up", 刃: "blade, edge", "物|ぶつ": "thing, goods", 婦人: "lady, woman", やり取り: "exchange",
   枠組み: "framework", 資本: "capital", 体制: "system, structure", 眺め: "view", 置き換える: "to replace", 古く: "old, long ago", 本番: "the real thing",
   親愛: "dear, affection", 災害: "disaster", 旦那: "husband, master", 公正: "fair, fairness", 此奴: "this guy", 売人: "dealer", 埋め込む: "to embed",
   解除: "cancel, release", 休ませる: "to let rest", 大金: "a lot of money", 発する: "to give off, emit", ぴったり: "perfectly, exactly", 控える: "to refrain from",
@@ -1026,7 +1082,7 @@ export const USUAL: Record<string, string> = {
   強み: "strength, advantage", 上空: "up in the sky", 切除: "surgical removal", 知らず: "not knowing", じっくり: "carefully, slowly",
   無駄にする: "to waste", 努める: "to try hard", 障壁: "barrier", 重なる: "to overlap, pile up", 盗聴: "wiretapping", あの娘: "that girl", 筋: "line, plot, muscle",
   身分: "identity, status", 地方: "region, countryside", 通用: "to work, be valid", 装う: "to pretend, dress up", 知事: "governor", お返し: "return, payback",
-  勲章: "medal", でないと: "otherwise, unless", でなければ: "otherwise, unless", 危うい: "almost, nearly", 危うく: "almost, nearly", "主|しゅ": "the Lord; main",
+  勲章: "medal", でないと: "otherwise, unless", でなければ: "otherwise, unless", 危うい: "dangerous, risky", 危うく: "almost, nearly", "主|しゅ": "the Lord; main",
   "主|ぬし": "owner, master", 幻想: "illusion, fantasy", 刻印: "mark, engraving", 手間: "effort, trouble", 活躍: "active role", 年分: "years' worth", 偽物: "fake",
   木々: "trees", 穴を開ける: "to make a hole", 専念: "focusing on", 雷: "thunder, lightning", 一定: "fixed, constant", 愛人: "mistress, lover", 共同体: "community",
   就く: "to take a job", 堂々: "dignified, boldly", 笑える: "can laugh; funny", 見覚え: "recognition", 菌: "germ, bacteria", 予感: "hunch, feeling",
@@ -1035,7 +1091,7 @@ export const USUAL: Record<string, string> = {
   善意: "good will", 足止め: "being stuck", 見合う: "to match, be worth", 日常的: "everyday, daily", 配列: "sequence, array", 普及: "spread, popularity",
   比喩: "metaphor", 紀元前: "BC", 細工: "workmanship, trick", そう言われる: "to be told so", 素直: "honest, obedient", 出頭: "turning oneself in", 頭脳: "brain, brains",
   通訳: "interpreter", あくまで: "to the end, strictly", 合流: "joining, meeting up", 大人しい: "quiet, well-behaved", 営業: "sales, business",
-  進学: "going on to college", お嬢: "young lady", 果たして: "really, I wonder", よっぽど: "a lot, really", 傾く: "to lean, tilt", しろと言う: "to tell to do",
+  進学: "further education", お嬢: "young lady", 果たして: "really, I wonder", よっぽど: "a lot, really", 傾く: "to lean, tilt", しろと言う: "to tell to do",
   経緯: "how it came about", 火災: "fire", 間隔: "interval, gap", 格闘: "fight, struggle", "品|ひん": "item, goods", 給う: "please do", 工作: "crafts; secret work",
   罪のない: "innocent", 推進: "promoting, driving", "水|すい": "water; Wednesday", 仕様: "specification", 旋回: "turning, circling", 声をかける: "to call out to",
   志願: "volunteering", ご両親: "your parents", 代理: "substitute, proxy", 稼げる: "can earn", 買収: "buyout, bribery", 駆り立てる: "to drive, urge on",
@@ -1047,8 +1103,8 @@ export const USUAL: Record<string, string> = {
   姿: "figure, appearance", 生徒: "student, pupil", 行われる: "to be held, done", 代わり: "instead, substitute", 選択肢: "option, choice", "風|ふう": "way, manner; like",
   限る: "to limit, restrict", 奪う: "to take away, steal", 全: "all, whole", 従う: "to obey, follow", 向ける: "to turn, point at", 今すぐ: "right now",
   部下: "subordinate, staff", 信用: "trust", 出来事: "event, happening", 土地: "land", 上がる: "to rise, go up", 同様: "same, similar", 解放: "release, freeing",
-  その通り: "that's right", 混乱: "confusion, chaos", 確か: "sure, certain", 扱う: "to handle, treat", 他人: "others, stranger", 共通: "common, shared",
-  直接: "direct, directly", 際: "when, occasion", 嫌い: "to dislike, hate", 途中: "on the way, midway", 通る: "to pass through", 事になる: "it's decided that",
+  その通り: "that's right", 混乱: "confusion, chaos", 確か: "certain; if I recall", 扱う: "to handle, treat", 他人: "others, stranger", 共通: "common, shared",
+  直接: "direct, directly", 際: "when, occasion", 嫌い: "to dislike, hate", 途中: "on the way, midway", 通る: "to pass through", 事になる: "to end up, come to",
   作り出す: "to create, produce", 警備: "guarding, security", 支配: "rule, control", 日々: "days, every day",
   仕組み: "how it works, system", 接触: "contact", "辛い|つらい": "painful, hard", 同様に: "likewise, similarly", 脚: "leg", "通り|どおり": "according to, as",
   抱く: "to hold, hug", 合わせる: "to match, combine", 程: "extent, about", 違いない: "surely, no doubt", そのもの: "itself", 成果: "result, outcome",
@@ -1058,10 +1114,10 @@ export const USUAL: Record<string, string> = {
   焼き付ける: "to burn in", 身に付ける: "to learn, wear", 読み流す: "to skim", 収穫: "harvest, gain", 一羽: "one bird", "企み|たくらみ": "plot, scheme", 停止: "stopping",
   操作: "operating, control", 把握: "grasp, understanding", 概念: "concept, idea", 恐れ: "fear, risk", 化する: "to turn into, -ize", 抜ける: "to come out, leave",
   取り上げる: "to take up, seize", 夫人: "Mrs., wife", 構成: "structure, makeup", "民|たみ": "the people", "富|とみ": "wealth", 低下: "decline, drop",
-  離す: "to let go, separate", 立てる: "to set up, make", 殺し: "killing, murder", 生かす: "to keep alive, use", 活かす: "to keep alive, use", 切断: "cutting off",
+  離す: "to let go, separate", 立てる: "to set up, make", 殺し: "killing, murder", 生かす: "make use; keep alive", 活かす: "to make use of", 切断: "cutting off",
   群れ: "flock, herd, crowd", 対立: "conflict, opposition", 爪: "nail, claw", 訳じゃない: "it doesn't mean that",
   余地: "room, scope", 演じる: "to act, play", 代表: "representative", 気にかける: "to care about", 手配: "arranging; wanted", 変身: "transformation",
-  固定: "fixing in place", 突っ込む: "to plunge into", 売れる: "to sell, be popular", 生息: "living, inhabiting", 結末: "ending, outcome", 好み: "taste, preference",
+  固定: "fixing in place", 突っ込む: "crash into, stick in", 売れる: "to sell, be popular", 生息: "living, inhabiting", 結末: "ending, outcome", 好み: "taste, preference",
   抜き: "without", いい人: "good person", 照明: "lighting", 緊急: "urgent, emergency", 見張る: "to watch, guard", 運営: "running, management",
   目を向ける: "to look at, turn to", 作用: "action, effect", 無くなる: "to run out, be gone", 一連: "a series of", 耳を傾ける: "to listen to", 変革: "change, reform",
   発射: "launch, firing", 見方: "view, way of seeing", 効く: "to work, have effect", 同士: "fellow, each other", 越える: "to cross, exceed", 体内: "inside the body",
@@ -1070,21 +1126,21 @@ export const USUAL: Record<string, string> = {
   作動: "operating, working", 着ける: "to wear, put on", いい感じ: "nice, looking good", 哀れ: "pitiful, poor", 手を出す: "to lay hands on", 遠慮: "holding back",
   復帰: "return, comeback", 処分: "disposal, punishment", 驚異的: "amazing, phenomenal", 殺る: "to kill", 多すぎる: "to be too many", 多過ぎる: "to be too many",
   決意: "resolve, decision", どうにか: "somehow", 要点: "main point", 流される: "to be swept away", "小|しょう": "small", 仲: "relationship",
-  定める: "to set, decide", 派: "group, faction", 手短: "brief", 腐敗: "decay, corruption", 集合: "gathering; set", 何日: "what/how many days", 物理: "physics",
+  定める: "to set, decide", 派: "group, faction", 手短: "brief", 腐敗: "decay, corruption", 集合: "gathering; set", 何日: "date; how many days", 物理: "physics",
   この手: "this kind of", 勢力: "power, influence", 予備: "reserve, spare", 機密: "secret, classified", 心当たり: "idea, clue", 申し出: "offer",
   "術|じゅつ": "art, technique", 傲慢: "arrogant", 一人一人: "each one", 肥満: "obesity", 注意深い: "careful", 暴く: "to expose", "証|あかし": "proof, sign",
   放出: "release, emission", 再発: "relapse, recurrence", 専用: "for exclusive use", 経過: "passing, progress", 堕落: "corruption, decline", 交代: "change, shift",
-  合格: "passing a test", 後にする: "to leave; do later", 分断: "division", 一応: "just in case", どうでも良い: "doesn't matter", どうでもいい: "doesn't matter",
+  合格: "passing a test", 後にする: "to leave; do later", 分断: "division", 一応: "in case; sort of", どうでも良い: "doesn't matter", どうでもいい: "doesn't matter",
   発信: "sending out", 貧困層: "the poor", 事前: "in advance, prior", 見当: "guess, idea", とてつもない: "extraordinary, huge", 家を出る: "to leave home",
   追い込む: "to corner, drive in", 害: "harm", 往復: "round trip", 一時停止: "pause", "副|ふく": "vice-, assistant", 生き抜く: "to survive", "観|かん": "view of",
-  知人: "acquaintance", 仕切る: "to run, manage", 一環: "a part of", やりとり: "exchange", 真っ先: "first of all", 練る: "to work out, polish", 見極める: "to find out, judge",
+  知人: "acquaintance", 仕切る: "to run, manage", 一環: "a part of", やりとり: "exchange", 真っ先: "the very first", 練る: "to work out, polish", 見極める: "to find out, judge",
   赦す: "to forgive", いい加減にする: "to cut it out", 挙動: "behavior", 軌跡: "track, path", 受け止める: "to take, accept", 組み立て: "assembly",
   仮想: "virtual", 送り出す: "to send out", 回り: "around", 評決: "verdict", 留める: "to fasten, keep", 凶: "evil, bad luck",
   "人|ひと": "person, people", 必要: "needed, necessary", 分かる: "to know, understand", 分る: "to know, understand", 解る: "to know, understand",
   判る: "to know, understand", 方法: "way, method", 最初: "first, beginning", 起きる: "to happen, wake up", つまり: "in other words", 起こる: "to happen",
-  探す: "to look for", 得る: "to get, gain", 助ける: "to help, save", 帰る: "to go home, return", 全部: "all, everything", 頼む: "to ask, request", 本当: "real, true",
+  探す: "to look for", 得る: "to get, gain", 助ける: "to help, save", 帰る: "to go home, return", 全部: "all, everything", 頼む: "to ask for, to order", 本当: "really; true",
   準備: "preparation", 出す: "to take out, put out", 望む: "to want, wish for", "下|した": "under, below", かなり: "quite, pretty", そういう: "that kind of",
-  乗る: "to get on, ride", 救う: "to save", 時代: "era, age", 進む: "to move forward", 進める: "to move forward", あらゆる: "every, all kinds of",
+  乗る: "to get on, ride", 救う: "to save", 時代: "era, age", 進む: "to move forward", 進める: "to go ahead with", あらゆる: "every, all kinds of",
   異なる: "to be different", 今夜: "tonight", 以外: "except, other than", 病気: "sick, illness", 楽しい: "fun", 間違う: "to be wrong", まるで: "just like, as if",
   薬: "medicine, drug", 機会: "chance, opportunity", 思い出す: "to remember, recall", 似る: "to be like, resemble", 助け: "help", こういう: "this kind of", 種類: "kind, type",
   それでも: "even so, still", 件: "matter, case", 企業: "company", もう一度: "once more, again", 残り: "the rest", 疑問: "question, doubt", 量: "amount",
@@ -1099,7 +1155,7 @@ export const USUAL: Record<string, string> = {
   そろそろ: "about time, soon", 近所: "neighborhood", 現状: "current situation", およそ: "about, roughly", 大半: "most, majority", 光栄: "honor", 作家: "writer, author",
   悪化: "getting worse", 案内: "showing around", 噂: "rumor", 保存: "saving, storing", 綺麗: "beautiful, clean", 解明: "clarifying, solving",
   除く: "to except, remove", 世界的: "global, worldwide", 味: "taste, flavor", 糞: "shit, damn", 値する: "to be worth, deserve", 禁止: "ban, prohibited",
-  贈り物: "gift, present", 結婚式: "wedding", 活用: "making use of", 通す: "to let through", 伝え: "telling, message", 戦士: "warrior", かかわらず: "despite",
+  贈り物: "gift, present", 結婚式: "wedding", 活用: "making use of", 通す: "to let through", 伝え: "telling, message", 戦士: "warrior", かかわらず: "despite, regardless",
   やがて: "eventually, soon", 中央: "center, middle", 休暇: "vacation, holiday", 辞める: "to quit, resign", 逃がす: "to let go, set free", 不足: "lack, shortage",
   応答: "response, reply", 賛成: "agreement, in favor", ふざける: "to joke, mess around", 倉庫: "warehouse, storage", じっと: "still, motionless",
   結合: "bond, combination", 無限: "infinite", 載せる: "to put on, publish", 構わない: "doesn't matter, fine", 前進: "moving forward", 促す: "to encourage, urge",
@@ -1109,16 +1165,16 @@ export const USUAL: Record<string, string> = {
   専門: "specialty", 怯える: "to be scared", 他者: "others", 目立つ: "to stand out", 視覚: "vision, sight", ありがたい: "thankful, grateful", 交流: "interaction, contact",
   馬鹿げる: "to be ridiculous", 生まれ: "born, birth", 班: "team, squad", 起動: "starting, activating", 儀式: "ritual, ceremony", 接近: "approaching",
   最適: "best, most suitable", 襲撃: "attack, raid", 手を貸す: "to lend a hand, help", "土|つち": "soil, dirt, earth", 人間関係: "relationships",
-  降ろす: "to lower, drop off", 下ろす: "to put down, lower", 共同: "joint, shared", 地点: "point, spot", もしかしたら: "maybe, perhaps", 紛争: "conflict",
+  降ろす: "to lower, drop off", 下ろす: "to put down; grate", 共同: "joint, shared", 地点: "point, spot", もしかしたら: "maybe, perhaps", 紛争: "conflict",
   多数: "many, large number", 小僧: "kid, boy", 活性化: "activation", 排出: "emission, discharge", 組み合わせる: "to combine", 不可欠: "essential", 救われる: "to be saved",
   潜入: "going undercover", 提示: "presenting, offering", 上る: "to go up, climb", 変換: "conversion, change", 組み込む: "to build in, insert", 円: "circle, yen",
   奥: "the back, inside", 隣人: "neighbor", 笑い声: "laughter", 送信: "sending", 回答: "answer, reply", 直ちに: "immediately", 出産: "giving birth", 歴史上: "in history",
   軍人: "soldier", できるだけ: "as much as possible", 助けになる: "to help", さようなら: "goodbye", 融資: "loan", 履く: "to wear, put on", 出席: "attending", 劇場: "theater",
-  進行: "progress", 片方: "the other, one side", ともかく: "anyway", 像: "statue, image", 出現: "appearing", 患う: "to suffer from", 人材: "talented people",
+  進行: "progress", 片方: "one of two, one side", ともかく: "anyway", 像: "statue, image", 出現: "appearing", 患う: "to suffer from", 人材: "talented people",
   回避: "avoiding", 玄関: "front door, entrance", 探求: "exploring, search", 貼る: "to stick, put up", 強制: "forcing, compulsion", ばあちゃん: "grandma",
   経歴: "background, career", 仲良く: "getting along well", 製作: "production, making", 頼み: "favor, request", たまたま: "by chance, happen to",
   押さえる: "to hold down", 連続: "in a row, series", 思い浮かべる: "to think of, imagine", 警報: "alarm, warning", 決心: "decision", 治る: "to heal, get better",
-  住人: "resident", ネット上: "online", 衣装: "costume", 惹かれる: "to be attracted to", この前: "last time", 欠陥: "flaw, defect", 探し出す: "to find, track down",
+  住人: "resident", ネット上: "online", 衣装: "costume", 惹かれる: "to be attracted to", この前: "recently, last time", 欠陥: "flaw, defect", 探し出す: "to find, track down",
   彫刻: "sculpture", 無意識: "unconscious", 数人: "a few people", 種族: "species, race", 預かる: "to keep, look after", 道徳的: "moral", 形作る: "to shape, form",
   予言: "prophecy, prediction", 拒絶: "rejection, refusal", 事柄: "thing, matter", 邪悪: "evil", 百万: "one million", 風景: "landscape, scenery",
   必要性: "need, necessity", 忠実: "loyal, faithful", 刺激的: "exciting", に従って: "according to", 裏切り者: "traitor", 最終: "final, last", 言い換える: "to say another way",
@@ -1126,11 +1182,11 @@ export const USUAL: Record<string, string> = {
   実在: "real existence", いわば: "so to speak", 結びつく: "to be connected", とどまる: "to stay, remain", 留まる: "to stay, remain", 版: "version, edition",
   気の毒: "poor thing, sorry", 強烈: "intense, strong", 行ってくる: "to go, I'm off", 関わり: "connection, relation", 死人: "dead person", 感知: "sensing, detection",
   不能: "unable, impossible", 地下室: "basement, cellar", 蘇る: "to come back to life", 廊下: "hallway, corridor", 反乱: "rebellion", 色んな: "many kinds of",
-  謙虚: "humble, modest", 下手: "bad at, poor", 見出し: "headline", 無数: "countless", 乾燥: "dry, drying", 南極: "Antarctica", 両者: "both", 向う: "to head towards",
+  謙虚: "humble, modest", 下手: "bad at, poor", 見出し: "headline", 無数: "countless", 乾燥: "dry, drying", 南極: "Antarctica", 両者: "both", "向う|むかう": "to head for, to face",
   魅了: "to fascinate", 復元: "reconstruction", 住宅: "housing, house", 見直す: "to review, rethink", 足りる: "to be enough", めっちゃ: "really, super", 変異: "mutation",
   灰色: "gray", 続き: "the rest, sequel", 伝達: "communication", 詰まる: "to be clogged, full", 持ち上げる: "to lift up", 服役: "serving time in jail",
   港: "port, harbor", 再構築: "rebuilding", 陰謀: "conspiracy, plot", きつい: "tight, tough", 空中: "in the air", 青年: "young man", 字: "letter, handwriting",
-  出番: "one's turn, cue", 我が家: "our home", かぶる: "to wear, put on", 欠点: "flaw, fault", 返る: "to come back", 天: "heaven, sky", 尽きる: "to run out",
+  出番: "one's turn, cue", 我が家: "our home", かぶる: "to wear; to overlap", 欠点: "flaw, fault", 返る: "to come back", 天: "heaven, sky", 尽きる: "to run out",
   解雇: "firing, dismissal", 疑問に思う: "to wonder", 活発: "active, lively", はっきり言う: "to speak clearly", 黙示録: "the Apocalypse", 新人: "newcomer, rookie",
   発行: "issue, publication", 暴動: "riot", 前提: "premise, assumption", 正当: "just, legitimate", 存続: "survival", 付近: "vicinity, near", 景色: "view, scenery",
   妨げる: "to prevent, disturb", 出来るだけ: "as much as possible", だいぶ: "quite a lot", 持ち出す: "to bring up, remove", 再度: "again", でかい: "big, huge", 群衆: "crowd",
@@ -1145,7 +1201,7 @@ export const USUAL: Record<string, string> = {
   仕掛け: "trick, device, trap", 天体: "heavenly body", 論争: "controversy, debate", 瞳: "eyes, pupil", 思想: "idea, ideology", 出くわす: "to come across",
   事実上: "virtually, in effect", 見通し: "outlook, prospect", 迎えに行く: "to go to pick up", 育む: "to nurture, foster", バカげる: "to be ridiculous",
   ばかげる: "to be ridiculous", 工作員: "agent, spy", 洞察: "insight", 杖: "stick, cane, wand", 保全: "conservation", 生き返る: "to come back to life", 衝撃的: "shocking",
-  記念: "memorial, souvenir", 固まる: "to harden, freeze", 押し入る: "to break in", 分割: "division, splitting", 声明: "statement", 皆殺し: "massacre, kill all",
+  記念: "marking an occasion", 固まる: "to harden, freeze", 押し入る: "to break in", 分割: "division, splitting", 声明: "statement", 皆殺し: "massacre, kill all",
   おとなしい: "quiet, well-behaved", 進路: "course, path", 変人: "weirdo, eccentric", 部署: "department, post", 神経細胞: "nerve cell, neuron", 正当化: "justification",
   終る: "to finish, end", 救世主: "savior, messiah", 中佐: "commander", 昇る: "to rise", 規定: "rule, regulation", 手足: "arms and legs", くっつく: "to stick to",
   収容: "housing, holding", 説得力: "persuasiveness", 言うまでもない: "needless to say", 流出: "leak, spill", 支配者: "ruler", 用途: "use, purpose", 民間人: "civilian",
@@ -1162,7 +1218,7 @@ export const USUAL: Record<string, string> = {
   上着: "jacket, coat", 閉まる: "to close", 叫び: "scream, cry", 闘争: "struggle, fight", 和らげる: "to ease, relieve", 裏口: "back door", 役立てる: "to make use of",
   発つ: "to leave, depart", 麻酔: "anesthesia", 階層: "layer, level, class", 苦悩: "suffering, anguish", 薬品: "drug, chemical", 任意: "voluntary, any",
   創り出す: "to create", 引っかかる: "to get stuck, caught", 近隣: "neighborhood", 救急: "emergency", 協働: "working together", 木材: "wood, lumber",
-  結婚生活: "married life", 済みません: "I'm sorry, excuse me", 日中: "during the day", 思い込み: "assumption, bias", 演劇: "theater, drama", 要は: "basically, in short",
+  結婚生活: "married life", 済みません: "I'm sorry, excuse me", 日中: "daytime; Japan-China", 思い込み: "assumption, bias", 演劇: "theater, drama", 要は: "basically, in short",
   増大: "increase", 力を貸す: "to help", 同胞: "brothers, countrymen", 重荷: "burden", 管: "tube, pipe", 宿: "inn, lodging", 有意義: "meaningful", 代替: "alternative",
   好意: "kindness, favor", 呼び起こす: "to evoke, wake up", 駆けつける: "to rush over", 結束: "solidarity, unity", 行使: "exercising, using", 怒鳴る: "to yell, shout",
   見過ごす: "to overlook, miss", 興味ない: "not interested", 実力: "real ability", 上級: "senior, advanced", 娯楽: "entertainment", 草原: "grassland, meadow",
@@ -1174,36 +1230,36 @@ export const USUAL: Record<string, string> = {
   記入: "filling in", 居住: "living, residence", 裏側: "the back, other side", 逃亡者: "fugitive", 並み: "as good as, average", 反抗: "resistance, defiance",
   大麻: "marijuana", 反する: "to go against", 定期的: "regular", 聡明: "intelligent, bright", 管理人: "janitor, caretaker", 貸し: "a favor owed, loan", 要望: "request",
   不可解: "mysterious", 過激: "radical, extreme", 思い浮かぶ: "to come to mind", 攻撃的: "aggressive", 補助: "assistance, aid", 放射能: "radiation",
-  辿り着く: "to reach, arrive", 背を向ける: "to turn one's back", 代理人: "agent, deputy", 走らせる: "to run, drive", 説く: "to preach, explain", 弦: "string",
+  辿り着く: "to reach, arrive", 背を向ける: "to turn one's back", 代理人: "agent, deputy", 走らせる: "to make run, drive", 説く: "to preach, explain", 弦: "string",
   控えめ: "modest, moderate", 変容: "transformation", 思い起こす: "to remember, recall", 譲る: "to give up, yield", 無償: "free of charge", 樽: "barrel",
   拳銃: "handgun", 匹敵: "being equal to", 生まれつき: "born with, by nature", 紙幣: "bill, paper money", 窒息: "choking, suffocation", "都|みやこ": "capital, city",
   着せる: "to dress, put on", 投じる: "to put in, invest", 気楽: "easy, carefree", 時として: "sometimes", 卑劣: "dirty, despicable", 響き: "sound, echo",
   肥料: "fertilizer", 媒介: "carrying, mediation", 有権者: "voter", 天然: "natural", 乱暴: "rough, violent", もったいない: "a waste", 不適切: "inappropriate",
   実態: "reality, true state", 脆弱: "vulnerable, fragile", ろくでなし: "good-for-nothing", 腹を立てる: "to get angry", この結果: "as a result", 感じ取る: "to sense",
-  髭: "beard, moustache", うろつく: "to hang around", 手入れ: "care, police raid", 気まずい: "awkward", 陰: "shadow, behind", 宿る: "to dwell, live in",
-  募る: "to raise, recruit", 観衆: "audience, crowd", 大都市: "big city", 住まい: "home, dwelling", 引力: "gravity, attraction", 輝き: "shine, glow",
+  髭: "beard, moustache", うろつく: "to hang around", 手入れ: "care, upkeep", 気まずい: "awkward", 陰: "shadow, behind", 宿る: "to dwell, live in",
+  募る: "to recruit; to grow", 観衆: "audience, crowd", 大都市: "big city", 住まい: "home, dwelling", 引力: "gravity, attraction", 輝き: "shine, glow",
   先入観: "prejudice, bias", 確証: "proof, confirmation", 策略: "trick, scheme", 拉致: "abduction", 着目: "focusing on", 監房: "prison cell",
   復興: "recovery, rebuilding", 指図: "orders, instructions", 更なり: "further", もしかすると: "maybe, perhaps", 先導: "leading the way", 上等: "good, excellent",
   吐き出す: "to spit out", 死骸: "carcass, dead body", 浸透: "spreading, soaking", 熱意: "enthusiasm, passion", 勘: "instinct, intuition", 寸前: "on the verge of",
-  不法: "illegal", 海兵: "marine", 背く: "to disobey", 緩和: "easing, relief", 思い通り: "as one wants", 小人: "dwarf, midget", 海馬: "hippocampus",
+  不法: "illegal", 海兵: "marine", 背く: "to disobey", 緩和: "easing, relief", 思い通り: "as one wants", 小人: "dwarf, tiny person", 海馬: "hippocampus",
   仲間たち: "friends, companions", し過ぎる: "to do too much", 豪華: "luxurious, fancy", 際立つ: "to stand out", おびえる: "to be scared", 密告: "tip-off, informing",
-  方式: "method, system", 差し込む: "to put in, plug in", ご案内: "showing around", 労力: "effort", 諜報員: "secret agent", 発火: "igniting, firing",
-  見下ろす: "to look down on", 退役軍人: "veteran", 偉い: "great, important", 生き生き: "lively, vivid", 上院: "the Senate", 短剣: "dagger", 牧場: "ranch, farm",
+  方式: "method, system", 差し込む: "to plug in; shine in", ご案内: "guiding, information", 労力: "effort", 諜報員: "secret agent", 発火: "catching fire",
+  見下ろす: "to look down at", 退役軍人: "veteran", 偉い: "great, important", 生き生き: "lively, vivid", 上院: "the Senate", 短剣: "dagger", 牧場: "ranch, farm",
   溶け込む: "to blend in", 到来: "arrival", 顕著: "remarkable, notable", 失恋: "heartbreak", 病原菌: "germ, pathogen", 貧乏: "poor", 極度: "extreme",
   無秩序: "chaos, disorder", 取っておく: "to keep, save", 在住: "living in", 感想: "thoughts, impression", 負傷者: "wounded person", 司る: "to govern, control",
   持続: "lasting, continuing", "品|しな": "item, goods", 道に迷う: "to get lost", 悲鳴: "scream", 粉: "powder, flour", 痕: "mark, trace", 乗り切る: "to get through",
-  打ち勝つ: "to overcome", 映画館: "movie theater", 薬剤: "drug, medicine", 近代: "modern times", 病室: "hospital room", 化粧: "makeup", 陸上: "on land",
+  打ち勝つ: "to overcome", 映画館: "movie theater", 薬剤: "drug, medicine", 近代: "modern times", 病室: "hospital room", 化粧: "makeup", 陸上: "athletics; on land",
   幸せにする: "to make happy", 環境に優しい: "eco-friendly", 暴走: "going out of control", 疾病: "disease", 無理やり: "by force", 成す: "to make, form",
   縫う: "to sew, stitch", 記念日: "anniversary", 不潔: "dirty, filthy", 締める: "to tighten, fasten", それ程: "that much", お菓子: "sweets, candy", 生後: "since birth",
   負け: "losing, defeat", 育成: "training, raising", 有毒: "toxic, poisonous", 生意気: "cheeky", 作曲: "composing music", 出身地: "birthplace", 惹きつける: "to attract",
-  転移: "spreading of cancer", 結果的に: "as a result", 敵対: "hostility", ちっぽけ: "tiny", 使い道: "use, way to use", 愛らしい: "adorable, lovely", 中核: "core",
+  転移: "spreading; transfer", 結果的に: "as a result", 敵対: "hostility", ちっぽけ: "tiny", 使い道: "use, way to use", 愛らしい: "adorable, lovely", 中核: "core",
   二階: "upstairs, 2nd floor", 引き取る: "to take in, collect", 未熟: "immature, unripe", 或いは: "or", 装飾: "decoration", 保健: "health", 切望: "longing, craving",
   ごまかす: "to cheat, cover up", 誤魔化す: "to cheat, cover up", 早急: "quick, urgent", 関連付ける: "to associate, link", 難解: "difficult, obscure",
-  本格的: "serious, full-scale", 尺度: "scale, measure", 血まみれ: "bloody", 取って来る: "to go and get", 主催: "hosting", 手を引く: "to back out", 弁護人: "defense lawyer",
+  本格的: "authentic, serious", 尺度: "scale, measure", 血まみれ: "bloody", 取って来る: "to go and get", 主催: "hosting", 手を引く: "to back out", 弁護人: "defense lawyer",
   目を通す: "to look over", 知らす: "to inform", 見学: "tour, visit", 目新しい: "new, novel", アル中: "alcoholic", 失明: "going blind", 身に着ける: "to wear, learn",
   偽る: "to lie, pretend", 体型: "body shape", 医薬品: "medicines, drugs", 向かい: "across, opposite", 変貌: "transformation", 組合: "union",
   解き明かす: "to solve, figure out", 四角: "square", しょっちゅう: "all the time", 演習: "exercise, drill", 中でも: "especially", 生き残り: "survivor, survival",
-  崩す: "to break down", 作業員: "worker", 斬新: "new, novel", 感銘を受ける: "to be impressed", 心理: "psychology", 閲覧: "viewing, browsing", 彫像: "statue",
+  崩す: "to break, upset", 作業員: "worker", 斬新: "new, novel", 感銘を受ける: "to be impressed", 心理: "psychology", 閲覧: "viewing, browsing", 彫像: "statue",
   炉: "furnace, reactor", 切り刻む: "to cut into pieces", のんびり: "relaxed, leisurely", 強固: "strong, robust", 就任: "taking office", 生理: "period, physiology",
   片づける: "to clean up, tidy", 銃撃戦: "gunfight", 楽しませる: "to entertain", 義理: "in-law, duty", 店舗: "store, shop", 仕留める: "to kill, bring down",
   横軸: "horizontal axis", 耳を貸す: "to listen to", 大して: "not very, not much", 乏しい: "scarce, poor", 又は: "or", 取って代わる: "to replace", 不倫: "affair, adultery",
@@ -1211,18 +1267,18 @@ export const USUAL: Record<string, string> = {
   奏者: "player, musician", 目印: "mark, landmark", 加工: "processing", 辺: "area, edge", 潜在意識: "the subconscious", やり過ぎる: "to go too far",
   上層部: "top management", 慣習: "custom, practice", 不確か: "uncertain", 洗浄: "cleaning, washing", 大切な人: "loved one", 就職: "getting a job", 指名: "nomination",
   記念碑: "monument, memorial", 栄誉: "honor", 推し進める: "to push forward", 書き込む: "to write in", "刑|けい": "sentence, penalty", 荒廃: "devastation, ruin",
-  皆無: "none at all", 所在: "whereabouts", 取り憑かれる: "to be obsessed", 憂鬱: "depressed, gloomy", 傷口: "wound", 変に: "strangely", 次々に: "one after another",
+  皆無: "none at all", 所在: "whereabouts", 取り憑かれる: "possessed; obsessed", 憂鬱: "depressed, gloomy", 傷口: "wound", 変に: "strangely", 次々に: "one after another",
   行き詰まる: "to get stuck", 話題になる: "to be talked about", 寮: "dormitory", 発電機: "generator", 見習う: "to learn from, copy", 底辺: "bottom, base", 運河: "canal",
   超音波: "ultrasound", 絶つ: "to cut off", 管理者: "administrator", 照射: "irradiation, light", 学期: "semester, term", 点数: "score", 犠牲を払う: "to make sacrifices",
-  出向く: "to go to", 危害: "harm", 内蔵: "built-in, organs", 窮地: "tight spot", 手柄: "credit, achievement", 詮索: "prying", 夕飯: "dinner, supper",
-  突起: "bump, projection", 見舞われる: "to be hit by, suffer", 指針: "guideline, compass", 手始め: "start", 保安: "security", 迄: "until", 関係を持つ: "to have an affair",
+  出向く: "to go to", 危害: "harm", 内蔵: "built-in", 窮地: "tight spot", 手柄: "credit, achievement", 詮索: "prying", 夕飯: "dinner, supper",
+  突起: "bump, projection", 見舞われる: "to be hit by, suffer", 指針: "guideline, compass", 手始め: "start", 保安: "security", 迄: "until", 関係を持つ: "to have relations",
   良さ: "good quality, beauty", 母国語: "native language", 金銭的: "financial", 通称: "nickname, known as", 講演者: "speaker", くっつける: "to put together",
   適任: "right for the job", 図形: "shape, figure", 課長: "section chief", 理念: "principle, ideal", 共生: "living together", 災難: "disaster, trouble",
   成り行き: "course of events", 高すぎる: "too high, expensive", 再起動: "restart, reboot", 魅惑的: "fascinating", 子守: "babysitting", 潜伏: "hiding, lurking",
   徹底: "thoroughness", 浸かる: "to soak in", 急ぎ: "urgent, hurry", 発現: "expression", 頭がおかしい: "crazy", 泉: "fountain, spring", 対等: "equal", ついて行く: "to follow",
-  目を見張る: "amazing", 創設: "founding", 鎮痛剤: "painkiller", 点滅: "flashing, blinking", 乗船: "boarding a ship", 継ぐ: "to inherit, succeed", 沼地: "swamp, marsh",
+  目を見張る: "to be amazed", 創設: "founding", 鎮痛剤: "painkiller", 点滅: "flashing, blinking", 乗船: "boarding a ship", 継ぐ: "to inherit, succeed", 沼地: "swamp, marsh",
   希少: "rare", 僧侶: "monk, priest", 縫合: "stitches, suture", ペテン師: "crook, fraud", じっと見る: "to stare", 回復力: "resilience", 偏る: "to be biased, uneven",
-  売上: "sales, revenue", 務め: "duty, job", 鍋: "pot, pan", 老いる: "to grow old", 巡回: "patrol, rounds", 往々: "often", 育ち: "growing up, raised",
+  売上: "sales, revenue", 務め: "duty, job", 鍋: "pot; hot pot", 老いる: "to grow old", 巡回: "patrol, rounds", 往々: "often", 育ち: "growing up, raised",
   生まれながら: "by birth, born", 開示: "disclosure", 異論: "objection", 外傷: "injury, trauma", 嫁: "wife, bride", なおさら: "even more", 浮かび上がる: "to emerge, appear",
   当事者: "party involved", 吸引: "suction", 根性: "guts, spirit", 毒物: "poison", 抗争: "gang war, feud", 局面: "phase, stage", 岸: "shore, bank",
   夕べ: "last night, evening", 分配: "distribution", 撒く: "to scatter, spread", 反発: "backlash, repelling", 概ね: "mostly, largely", 粘菌: "slime mold",
@@ -1238,7 +1294,7 @@ export const USUAL: Record<string, string> = {
   恐れがある: "to be at risk of", 縮める: "to shorten, reduce", 作りだす: "to create", 創りだす: "to create", いちいち: "every single time", 主体: "main part, subject",
   掴まる: "to hold on to", 揺らぐ: "to waver, wobble", お嬢様: "young lady, miss", 宝庫: "treasure trove", 年配: "elderly, older", 亡霊: "ghost",
   転覆: "capsizing, overthrow", 損ねる: "to harm, miss", 封じ込める: "to contain, lock in", 移転: "transfer, moving", 電線: "power line, wire",
-  早まる: "to speed up, be rash", 下らない: "stupid, trivial", 気持ちいい: "feeling good, nice", 気持ち良い: "feeling good, nice", 嬢: "Miss", 家中: "all over the house",
+  早まる: "to come sooner, rush", 下らない: "stupid, trivial", 気持ちいい: "feeling good, nice", 気持ち良い: "feeling good, nice", 嬢: "Miss", 家中: "all over the house",
   浸る: "to be immersed in", 芽生える: "to sprout, grow", 下水: "sewage", 原始: "primitive", ご苦労: "thanks for the work", 堕ちる: "to fall, sink",
   開拓: "opening up, frontier", 四方: "on all sides, square", 生い立ち: "background, youth", 行って来る: "to go, I'm off", 相続: "inheritance", 当分: "for a while",
   甦る: "to come back to life", 農村: "farm village, rural", なにしろ: "after all, because", 何しろ: "after all, because", 束縛: "restraint, tie",
@@ -1249,11 +1305,11 @@ export const USUAL: Record<string, string> = {
   見送る: "to see off, pass up", 粉砕: "smashing", 忘れ物: "something forgotten", 上流: "upstream, upper part", 荒っぽい: "rough", 障がい: "disability",
   絞り込む: "to narrow down", 質素: "simple, frugal", 寝返る: "to switch sides", もっぱら: "mostly, only", 戦力: "force, useful person", 大小: "large and small",
   ある限り: "as long as there is", 手を入れる: "to put one's hand in", 個室: "private room, stall", 亭主: "husband", 無名: "unknown, nameless",
-  すっきり: "refreshed, clear", むかつく: "to be sick, annoyed", 素性: "identity, background", 剥ぐ: "to strip off", 客席: "audience seats", 中流: "middle class",
-  要件: "requirement", 点滴: "IV drip", 密: "close, dense", おごり: "treat, my treat", 合同: "joint, combined", 替わる: "to switch, replace", 行き過ぎる: "to go too far",
+  すっきり: "refreshed, clear", むかつく: "to be annoyed; sick", 素性: "identity, background", 剥ぐ: "to strip off", 客席: "audience seats", 中流: "middle class",
+  要件: "requirement", 点滴: "IV drip", 密: "close, dense", おごり: "treat, my treat", 合同: "joint, combined", 替わる: "to be replaced", 行き過ぎる: "to go too far",
   染色: "staining, dyeing", 弱: "weak, a little under", 橋渡し: "building a bridge", 引っかける: "to trick, hook", 引っ掛ける: "to trick, hook", 上書き: "overwriting",
-  化ける: "to disguise oneself", 単体: "on its own, single", 乗り換える: "to switch, transfer", 悔やむ: "to regret", 本体: "main body", 芯: "core", 並列: "parallel",
-  頭文字: "initials", 草の根: "grassroots", 切り上げる: "to finish, round up", 配当: "dividend", 歩み寄る: "to walk up, meet", 機嫌: "mood", 例え: "metaphor, example",
+  化ける: "to change form", 単体: "on its own, single", 乗り換える: "to switch, transfer", 悔やむ: "to regret", 本体: "main body", 芯: "core", 並列: "parallel",
+  頭文字: "initials", 草の根: "grassroots", 切り上げる: "to finish, round up", 配当: "dividend", 歩み寄る: "to meet halfway", 機嫌: "mood", 例え: "metaphor, example",
   学年: "school year, grade", 言い始める: "to start saying", 見ず知らず: "complete stranger", 専務: "executive director", 陥落: "fall, collapse", 悟り: "enlightenment",
   うねり: "swell, wave", 満喫: "enjoying fully", 書面: "in writing, document", 対極: "the opposite", 受け身: "passive", 福音: "gospel", 幕開け: "beginning, dawn",
   折り合い: "terms, compromise", のしかかる: "to weigh on", "情|じょう": "compassion, feelings", 活性: "active, activity", 肉食: "meat-eating", 小数: "decimal",
@@ -1261,20 +1317,20 @@ export const USUAL: Record<string, string> = {
   現す: "to show, appear", 後始末: "cleaning up after", 撮す: "to photograph", 髪を切る: "to cut hair", 揺らぎ: "fluctuation", ゆらぎ: "fluctuation", 一覧: "list",
   桁: "digit", 拍子: "beat, rhythm", 何物: "nothing, what", 傷付く: "to get hurt", 鎮める: "to calm, soothe", 国会: "parliament, the Diet", 結び: "knot, ending",
   遺伝子組み換え: "genetically modified", 市販: "sold in stores", 白紙: "blank paper", 取り合う: "to fight for, deal", 先立つ: "to precede", 他界: "death, passing away",
-  早める: "to speed up", 頭取: "bank president", 居留地: "reservation", 統括: "control, supervision", 飛び出る: "to jump out", 凄腕: "great skill, ace",
+  早める: "to move up, speed up", 頭取: "bank president", 居留地: "reservation", 統括: "control, supervision", 飛び出る: "to jump out", 凄腕: "great skill, ace",
   何でも無い: "it's nothing", 新聞紙: "newspaper", 抜け道: "loophole, back road", 一次: "primary, first", 首を突っ込む: "to stick one's nose", 定数: "constant",
   宿す: "to carry, harbor", 首席: "top of the class", 張り付く: "to stick to", 戦火: "fires of war", 用を足す: "to use the toilet", 廻る: "to go around, turn",
   中西部: "the Midwest", 臨界: "critical", ゆがむ: "to be distorted", 歪む: "to be distorted", 過失: "fault, mistake", 相対: "relative", 不細工: "ugly, clumsy",
-  "帯|おび": "belt, band", 手を取り合う: "to work together", 絶縁: "insulation", 堪能: "enjoying fully", 取り押さえる: "to subdue", 区切る: "to divide, mark off",
+  "帯|おび": "belt, band", 手を取り合う: "to work together", 絶縁: "insulation; cut ties", 堪能: "enjoying fully", 取り押さえる: "to subdue", 区切る: "to divide, mark off",
   儀礼: "ritual, courtesy", 痛手: "heavy blow", 棄てる: "to throw away", 出直す: "to come back later", 困窮: "hardship, poverty", 呈す: "to show, present",
   傷む: "to be damaged, spoil", 損する: "to lose out", 発熱: "fever", 制する: "to control, rule", 読み解く: "to decipher", 冷淡: "cold, indifferent",
   拝む: "to worship, see", 定期: "regular", 酸性: "acidic", 花開く: "to blossom, flourish", 大雑把: "rough, sloppy", 書き残す: "to write down, leave",
   つぶやき: "mutter, tweet", 化身: "incarnation, avatar", 勿体ない: "a waste", 差し伸べる: "to hold out, offer", 水揚げ: "catch of fish", 道を開く: "to pave the way",
   人工物: "man-made object", 生みの親: "creator, real parent", 中華: "Chinese, China", 腐食: "corrosion", 無差別: "indiscriminate", 外来: "outpatient, foreign",
-  海草: "seaweed", 割り込み: "cutting in line", 火力: "firepower", 脱落: "dropping out", 雄鶏: "rooster", 薬物中毒: "drug addiction", 終止符: "end, full stop",
-  下宿: "boarding house", なすりつける: "to pin on, rub", 締め: "end, closing", 非武装: "unarmed", 構文: "syntax", 触感: "sense of touch", 装具: "gear, brace",
+  海草: "seaweed", 割り込み: "cutting in line", 火力: "heat; firepower", 脱落: "dropping out", 雄鶏: "rooster", 薬物中毒: "drug addiction", 終止符: "end, full stop",
+  下宿: "boarding house", なすりつける: "to pin on, rub", 締め: "end, closing", 非武装: "unarmed", 構文: "syntax", 触感: "feel, texture", 装具: "gear, brace",
   敬遠: "keeping away from", 道中: "on the way", 鍛錬: "training", 抑え込む: "to suppress, hold", 声がする: "to hear a voice", ぐっと: "a lot, suddenly",
-  応急処置: "first aid", 萎縮: "atrophy, shrinking", 担任: "homeroom teacher", 調べる: "to check, look up", 伝える: "to tell, convey", に対する: "against, regarding",
+  応急処置: "first aid", 萎縮: "atrophy, shrinking", 担任: "homeroom teacher", 調べる: "to check, look up", 伝える: "to tell, convey", に対する: "toward, against",
   使える: "can use", 変: "strange, weird", 野郎: "bastard, guy", 黙る: "to be quiet, shut up", 捜査官: "investigator, agent", 当然: "of course, natural",
   返す: "to give back, return", 信じられない: "unbelievable", うまくいく: "to go well, work out", 上手くいく: "to go well, work out", 上手く行く: "to go well, work out",
   うまく行く: "to go well, work out", 困難: "difficult, hardship", 確信: "being sure", 永遠: "forever, eternal", 望み: "wish, hope", 予想: "expectation, guess",
@@ -1295,7 +1351,7 @@ export const USUAL: Record<string, string> = {
   箇所: "place, part", 越す: "to move, go over", 考案: "inventing, devising", 屋敷: "mansion", "代|だい": "age group, era; fee", 出所: "source; leaving jail",
   おまけ: "bonus, extra", 出演: "appearing on a show", 懸命: "as hard as one can", 手に負えない: "out of control", ご飯: "meal, rice", 大騒ぎ: "big fuss, uproar",
   意味がない: "pointless", 囚われる: "to be trapped", 食堂: "cafeteria, diner", 揺れる: "to shake, sway", 没収: "confiscation", 長ける: "to be good at",
-  膨らむ: "to swell, expand", 業務: "work, operations", 物資: "supplies, goods", 当たり: "per; hit", 遂行: "carrying out", さっぱり: "at all; refreshed",
+  膨らむ: "to swell, expand", 業務: "work, operations", 物資: "supplies, goods", 当たり: "per; hit", 遂行: "carrying out", さっぱり: "fresh; not at all",
   相変わらず: "as usual, still", 失せる: "to go away, vanish", 無礼: "rude, rudeness", 除外: "excluding", 解消: "resolving, ending", 行き着く: "to end up",
   残虐: "cruel, brutal", 著しい: "significant, marked", 好ましい: "good, desirable", 破綻: "failure, bankruptcy", 棟: "building, wing", 偽装: "disguise, faking",
   切り裂く: "to slash, rip", 具合が悪い: "sick, unwell", 規範: "norm, standard", 執着: "obsession", 受け入れ: "accepting", 沖: "off the coast", 意地悪: "mean, nasty",
@@ -1303,7 +1359,7 @@ export const USUAL: Record<string, string> = {
   夫妻: "Mr. and Mrs., couple", 死滅: "dying out", 交信: "radio contact", 不審: "suspicious", 並外れる: "to be extraordinary", "台|だい": "car, machine; stand",
   阻害: "blocking, inhibiting", 役員: "executive, director", 絶好: "perfect, best", 学会: "academic conference", 依存症: "addiction", 押し寄せる: "to surge, rush in",
   飛び立つ: "to fly off, take off", 無傷: "unhurt, intact", 口論: "argument, quarrel", 性交: "sex", 収益: "revenue, profit", 展望: "outlook, vision",
-  実質的: "virtual, effective", 今さら: "too late now", くたばる: "to drop dead, die", 書き物: "writing", "被る|かぶる": "to wear, put on", 潰れる: "to be crushed, fail",
+  実質的: "in practice, actual", 今さら: "too late now", くたばる: "to drop dead, die", 書き物: "writing", "被る|かぶる": "to wear; to overlap", 潰れる: "to be crushed, fail",
   瞬く: "to blink", 凌ぐ: "to survive, endure", 馴染む: "to fit in, get used", 唸る: "to growl, groan", ズバリ: "exactly, frankly", かもしれない: "might, maybe",
   くだらん: "stupid, trivial", おっさん: "old man, guy", 物心: "awareness as a child", 良く: "well, often", あんまり: "not very, not much",
   お連れ: "bringing along", 撮れる: "can photograph", 子達: "kids", 走行: "driving, running", 口径: "caliber, diameter", 治療薬: "drug, cure",
@@ -1327,7 +1383,7 @@ export const USUAL: Record<string, string> = {
   体験談: "personal story", 独り言: "talking to oneself", 極限: "extreme, limit", 一大事: "serious matter", 石版: "stone tablet", 宿泊: "staying overnight",
   出撃: "going into battle", 能力者: "person with powers", 体を動かす: "to move, exercise", 検視: "autopsy, inquest", 裂け目: "crack, split", 腸内: "in the gut",
   氷河期: "ice age", 余命: "time left to live", 豪邸: "mansion", 突き飛ばす: "to push away, shove", 聞き入れる: "to listen to, grant", 外れ: "edge; miss",
-  如何なる: "any, whatever", 堆積: "sediment, deposit", 免責: "immunity", ほんま: "really; truth", 歪める: "to distort", 照準器: "gunsight", 一丸: "as one",
+  如何なる: "any, whatever", 堆積: "sediment, deposit", 免責: "no liability", ほんま: "really; truth", 歪める: "to distort", 照準器: "gunsight", 一丸: "as one",
   取り決め: "arrangement", 怪我人: "injured person", 接種: "vaccination", 極小: "tiny", 切り替え: "switching", 内包: "containing", 終盤: "final stage", 好調: "going well",
   足手まとい: "burden, dead weight", 遵守: "obeying, complying", 引き留める: "to keep from leaving", 坑道: "mine tunnel", 緊密: "close, tight", 近親者: "close relative",
   見聞き: "seeing and hearing", 不合格: "failing a test", お世話: "care, help", 物の見方: "way of seeing things", 国営: "state-run", 勤め: "work, job", 降水量: "rainfall",
@@ -1360,7 +1416,7 @@ export const USUAL: Record<string, string> = {
   廃人: "human wreck",
   藩: "feudal domain", 師走: "December", 順位: "ranking, order", 迫力: "power, intensity", 福袋: "lucky bag", 舐める: "to lick, disrespect",
   なめる: "to lick, disrespect", 気軽に: "casually, freely", 構え: "stance, posture", しっとり: "moist, gentle", 後日: "later, another day", 趣旨: "aim, gist",
-  考察: "analysis, study", 雑魚: "small fish; weakling", 退社: "leaving a company", 種目: "event, category", まくる: "to do a lot; roll up",
+  考察: "analysis, study", 雑魚: "small fish; weakling", 退社: "leaving work/company", 種目: "event, category", まくる: "to do a lot; roll up",
   宜しく: "please, kind regards", 落ち: "punch line; a fall", 本音: "true feelings", 唐辛子: "chili pepper", 参拝: "visiting a shrine", 端末: "device, terminal",
   猫背: "hunched back, slouch", 現物: "the actual item", 発送: "shipping, sending", 唐揚げ: "fried chicken", おにぎり: "rice ball",
   何とかなる: "to work out somehow", ちょこちょこ: "now and then", 出品: "listing for sale", 吸い込む: "to suck in, inhale", 堤防: "embankment, levee",
@@ -1378,7 +1434,7 @@ export const USUAL: Record<string, string> = {
   長期に渡る: "to last a long time", 世界が広がる: "one's world widens",
   オーバー: "over", マスター: "master", ホーリー: "holy", スケール: "scale", ロード: "road; load", キュッと: "tightly", きゅっと: "tightly",
   ない: "there is no, not", よう: "like; so that; seems", 見る: "to see, look, watch", まあ: "well", まぁ: "well", まー: "well", 感じ: "feeling; like",
-  ああ: "ah!, yes", こう: "like this", そう: "so, like that; right", こちら: "here, this way", こっち: "here, this way", 時: "when; time", せる: "to make, to let",
+  ああ: "ah!, yes", こう: "like this", そう: "so, like that; right", こちら: "here; this", こっち: "here, this way", 時: "when; time", せる: "to make, to let",
   させる: "to make do, let do", れる: "(passive: is done)", られる: "(passive); can", ちゃう: "to end up, to finish", くれる: "to give me", こんな: "like this, such",
   あんな: "like that, such", ご: "(polite prefix)", お: "(polite prefix)", わけ: "reason, case", "訳|わけ": "reason, case", 付く: "to stick, to be on",
   上: "top; on, above", ええ: "yes; um", えー: "um; huh?", えっと: "um, let me see", えーと: "um, let me see", えと: "um, let me see", 置く: "to put, to leave",
@@ -1396,7 +1452,7 @@ export const USUAL: Record<string, string> = {
   参加: "taking part, joining", いらっしゃる: "to be, come, go", 伸びる: "to stretch, grow", もう: "already; now; more", 小さな: "small, little",
   小さい: "small, little", 言う: "to say, tell; call", 云う: "to say, tell; call", 結局: "in the end", ねえ: "hey; right?", ねぇ: "hey; right?", 街: "city, town",
   しかも: "and also, moreover", おいしい: "delicious, good", 用意: "preparation", 達: "(plural ending)", たち: "(plural ending)", 現在: "now, the present",
-  統一: "unification", 写真: "photo, picture", 別に: "not really", じゃ: "well then", じゃあ: "well then", では: "well then", 大体: "mostly, about", さて: "well, now",
+  統一: "unifying, uniform", 写真: "photo, picture", 別に: "not really", じゃ: "well then", じゃあ: "well then", では: "well then", 大体: "mostly, about", さて: "well, now",
   番目: "number ..., -th", 文字: "letter, character", アメリカ: "America, USA", いくつ: "how many; some", 程度: "degree; about", 公務員: "civil servant",
   近い: "near, close", 購入: "buying, purchase", 期待: "expectation, hope", 早速: "right away", 倍: "times; double", 素晴らしい: "wonderful, great",
   すばらしい: "wonderful, great", ほとんど: "almost, mostly", 引用: "quote, citation", "組|くみ": "group, class, pair", 自由: "freedom, free", センター: "center",
@@ -1425,7 +1481,7 @@ export const USUAL: Record<string, string> = {
   周囲: "surroundings, around", 神父: "priest, Father", 配置: "placement, layout", あえて: "dare to, on purpose", ちっちゃい: "tiny, little",
   会長: "president, chair", よし: "all right, okay", 話題: "topic", 確定: "being decided", アニメ: "anime, cartoon", クラブ: "club", 儲かる: "to make money",
   とも: "both, all", 否定: "denial, denying", 含む: "to include, contain", 気にしない: "to not care/worry", お知らせ: "notice, news", 手に入れる: "to get, obtain",
-  配布: "handing out", タイ: "Thailand; tie", 積む: "to pile up, load", 複雑: "complicated", 幅: "width, range", キャンセル: "cancel", 数学: "math",
+  配布: "handing out", タイ: "Thailand; sea bream", 積む: "to pile up, load", 複雑: "complicated", 幅: "width, range", キャンセル: "cancel", 数学: "math",
   装備: "equipment, gear", やっつける: "to beat, take out", 戦い: "battle, fight", 多少: "some, a little", それと: "and also", 枠: "frame, slot",
   負荷: "load, strain", 売却: "selling off", 激しい: "intense, violent", サイン: "sign, autograph", 確実: "certain, sure",
   追いかける: "to chase, run after", 募集: "recruiting, call for", 割る: "to break, divide", 異様: "strange, bizarre", イギリス: "the UK, Britain",
@@ -1460,7 +1516,7 @@ export const USUAL: Record<string, string> = {
   秋: "autumn, fall", 感謝: "thanks, gratitude", 人形: "doll, puppet", プロ: "professional, pro", 森: "forest, woods", 細い: "thin, narrow",
   メーカー: "maker, manufacturer", 予約: "reservation, booking", 怖い: "scary, afraid", こわい: "scary, afraid", 首: "neck, head", 政権: "administration",
   語る: "to tell, talk about", みたい: "like, seems", どうぞ: "please, go ahead", 看護婦: "nurse", 看護師: "nurse", 怒る: "to get angry, mad",
-  一般: "general, ordinary", 発言: "remark, statement", 軍: "army, military", 遅く: "late; slow", 草: "grass, weed", 反応: "reaction, response",
+  一般: "general, ordinary", 発言: "remark, statement", 軍: "army, military", 遅く: "late; slow", 草: "grass; lol", 反応: "reaction, response",
   事実: "fact, truth", 事故: "accident, crash", 間違い: "mistake, wrong", 個人: "individual, personal", 便利: "convenient, handy", 資料: "materials, documents",
   珍しい: "rare, unusual", 気に入る: "to like", 笑う: "to laugh, smile", 気分: "feeling, mood", 詳しい: "detailed; know well", くわしい: "detailed; know well",
   聞こえる: "can hear; to sound", 絵: "picture, painting", 集まる: "to gather, meet", 狭い: "narrow, small", せまい: "narrow, small", 着く: "to arrive",
@@ -1488,6 +1544,14 @@ export const USUAL: Record<string, string> = {
   いらっしゃいませ: "welcome!", かけら: "fragment, piece",
   かも知れません: "might, maybe", かも知れない: "might, maybe",
   ないといけません: "must, to have to",
+  ライター: "writer; lighter", ラップ: "rap; plastic wrap", ボルト: "bolt; volt", キャッシュ: "cash; cache", タレント: "TV personality",
+  スープ: "soup", くろ: "black", ファー: "fur", "橋|きょう": "bridge", ドラッグ: "drag; drug", パートナー: "partner", 先生方: "teachers", コーン: "corn; cone",
+  マイク: "microphone", コマ: "frame, piece; top", 打ち込む: "to type in; be into", サビ: "chorus; rust", "所|ところ": "place; point, moment", 鹿毛: "bay horse",
+  欠かす: "to do without, miss", 向く: "to face; to suit", "上野|こうずけ": "Ueno", "仏|ふつ": "France", "振り|ぶり": "first time in ...", "向う|むこう": "over there, beyond",
+  西側: "west side; the West", 議長: "chairperson", 半角: "half-width", ラス: "last, last place", リーチ: "one to win; reach",
+  ピッチ: "pitch, pace", 推移: "trend, change", 断面: "cross-section", かける: "to pour, put on", つける: "to put on, turn on",
+  一玉: "one head, one ball", 一丁: "one serving, block", こと: "thing, fact", ラン: "run", 堤: "embankment",
+  存じる: "to know; to think", 整形手術: "cosmetic surgery", 段: "step, level", 持つ: "to have, hold", 海堡: "sea fort", すごーい: "amazing, really",
 };
 
 // Set phrases that the tokenizer always cuts up. Only these may end in a particle or in た, and only these are joined when
@@ -1496,7 +1560,7 @@ const PHRASES = /* @__PURE__ */ new Set(
   /* @__PURE__ */ ("誰も 誰か 誰でも 何も 何か 何でも 何度も 何回も 一度も 一度に 一人も 少しも 強いて 何気に 割と 割に 出来るだけ いつ どこか いつでも いつまでも そのうち そういえば できれば " +
     "もしかすると もしかしたら しょうがない いけない とんでもない たまに だらしない すまない うまくいく しかたがない しかたない 思い切って 日当たり しつけ かかわらず まあまあ おやつ ひげ じゃんけん あらすじ " +
     "すぐに ずらっと あちらこちら こちらこそ ございます おはようございます ありがとうございます おめでとうございます おかげさまで おいでになる " +
-    "いらっしゃいませ かけら かな かなあ かなぁ かもしれない かもしれません だろう でしょう なければならない なければなりません なければいけない なければいけません なきゃいけない なきゃならない " +
+    "ざるをえない これまで それまで なんとかして 何とかして こういった ああいった ぴんぽいんと すごーい とびこ お陰様で いらっしゃいませ かけら かな かなあ かなぁ かもしれない かもしれません だろう でしょう なければならない なければなりません なければいけない なければいけません なきゃいけない なきゃならない " +
     "なくてはならない なくてはいけない なくちゃいけない ないといけない ないといけません なくちゃ えっと すげえ すげぇ すげー ぶっちゃけ そっか さらに いなくなる さもないと どんだけ " +
     "いってらっしゃい かしこまりました 煌びやか 何時でも 向こう どうでもいい 何と言っても 何といっても あいつら こいつら そう言えば くだらん おつまみ").split(" "),
 );
@@ -1529,7 +1593,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   const { s, r, l, p } = words[i]!, grammar = isGrammar(words[i]!), here = meansHere(words, i), instead = grammar ? undefined : (INSTEAD[s] ?? INSTEAD[l]);
 
   // 会える is in no dictionary. It's 会う, "can meet", unless it's a command: 待て！, 洗えよ
-  const able = (j: number) => words[j]!.s === words[j]!.l || /^([なまたてずんぬ]|そう)/.test(words[j + 1]?.s ?? "");
+  const able = (j: number) => words[j]!.s === words[j]!.l || /^([なまたてちずんぬ]|そう)/.test(words[j + 1]?.s ?? "");
 
   // The tokenizer's word list is from 2007 and cuts up newer words and set phrases (神+回, 一+人, なら+ない), so the longest
   // run of tokens with an entry wins.
@@ -1545,6 +1609,8 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
     // 3人目 isn't 人目 (attention), 三つ目 isn't "three-eyed", 100万人 isn't 万人 (everybody), 1日中 isn't 日中 (daytime).
     if (last.s === "目" ? words[i]!.num || /^[三四]つ$/.test(head) : words[i - 1]?.num && (last.num || last.s === "中" || (words[i]!.num && /^(頃|ごろ|あたり|当た?り)$/.test(last.s)))) continue;
     const said = words.slice(i, j + 1).map((w) => w.r || toHiragana(w.s)).join("");
+    // 時間がある時 isn't "once". 午後一時 is neither 午後一, "first thing in the afternoon", nor 一時, "for a while".
+    if ((head + last.s === "午後一" && words[j + 1]?.num && words[j + 1]!.s !== "番") || (head + last.s === "ある時" && /^[がのも]$/.test(words[i - 1]?.s ?? "")) || (head + last.s === "一時" && /^(午[前後]|深夜)$/.test(words[i - 1]?.s ?? ""))) continue;
     // As a verb before as a noun: 気を付け is from 気を付ける, not the command "attention!", and 説明+し isn't 説明し. Never as a noun
     // if the verb goes on: 水入れ+て isn't 水入れ, a water vessel. 寝+ず isn't 寝ぬ, an old word. 保+湿し is 保湿 and し.
     const goesOn = !/^([おご]\p{Script=Han}.*|声かけ|パッと見|ぱっと見|.*[さゃ]い)$/u.test(head + last.s) && GOES_ON.test(words[j + 1]?.s ?? "");
@@ -1553,7 +1619,7 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
 
     // こう言って isn't こう言う in the sense of "such": in another form, it has to be a verb.
     for (const form of new Set(forms)) if (![form, last.s].some((x) => CHANCE.test(head + x))) runs.push([head + form, said, j - i + 1, last.p === "動詞" && last.s !== last.l && form !== last.s && form !== last.s[0]]);
-    if (last.p === "動詞" && KANJI.test(head) && last.l !== "てる" && plain(last.l) !== last.l) runs.push([head + plain(last.l), said, j - i + 1, true, able(j)]); // 解り+合える
+    if (last.p === "動詞" && KANJI.test(head) && last.l !== "てる" && !(last.l === "れる" && /[わかがさたなばまら]$/.test(head)) && !(last.l === "せる" && /^(使わ|言わ|戦わ|漂わ|引か|切ら|悩ま)$/.test(head)) && plain(last.l) !== last.l) runs.push([head + plain(last.l), said, j - i + 1, true, able(j)]); // 解り+合える. But 刺さ+れる is from 刺す, not 刺さる, and 使わ+せる from 使う, not 使わす
     const no = (head + last.s).match(/^(.+)ありません$/); // 間違い+あり+ませ+ん
     if (no) runs.push([`${no[1]}ない`, said, j - i + 1]);
   }
@@ -1614,6 +1680,8 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   };
 
   const run = runs.map((run) => find(...run)).find((found) => found.length) ?? [];
+  // 減らせる is "can reduce", but 輝かせる "to light up": only the す-verbs that learners learn are more than a way to say "make".
+  for (const e of run) if (!e.level && words[i + e.n - 1]!.l === "せる") e.can = false;
   const own = instead ? find(instead, r || toHiragana(s)) : [];
   own.push(...find(l, l === "来る" ? "くる" : r || toHiragana(l))); // 来る is the one verb whose kanji changes its reading
   if (!own.length) own.push(...find(plain(l), r, 1, false, able(i)));
@@ -1634,7 +1702,8 @@ export function findEntries(rows: string[], words: Word[], i: number): Entry[] {
   }
   const [best] = shown, next = words[i + (best?.n ?? 1)]?.s;
   if (best && s === "何" && /^[もか]$/.test(next ?? "")) // 何年も is "many years", 何人か "several people"
-    best.senses[0] = best.senses[0]!.map((m) => m.replace("how many", next === "も" ? "many" : "several"));
+    best.senses[0] = best.senses[0]!.map((m) => m.replace(/^.*; /, "").replace("how many", next === "も" ? "many" : "several"));
+  if (best?.n === 1 && s === "何" && /^[十百千万億倍]/.test(next ?? "")) best.senses = [["many; how many"], ...best.senses]; // 九億何千万, 何倍も
   if (best && s === "スーパー" && /^[ァ-ヶ]/.test(next ?? "")) best.senses = [["super"], ...best.senses.filter((m) => m.join() !== "super")]; // スーパーアリーナ is no supermarket
   return shown;
 }
@@ -1658,6 +1727,15 @@ function readingIn(s: string, { w, r }: Entry): string {
 }
 
 /**
+ * The name a mark is kept under. Who knows a verb knows that it can be done (稼げる and 食べられる -> 稼ぐ, 食べる), but not what it
+ * means behind て (みる). 見える and 聞こえる are verbs of their own.
+ */
+function markOf(l: string, best?: Entry): string {
+  if (!best || !(best.can || best.senses[0]!.some((m) => /^(can|could|to be able to) /.test(m))) || /(見|聞こ)える$/.test(l)) return l;
+  return l.endsWith("られる") ? l.replace(/られる$/, "る") : plain(l);
+}
+
+/**
  * Joins what the tokenizer cut up (洗濯+物, しょうが+ない), so that a word has one meaning and one mark, and reads each word
  * as the dictionary does: the tokenizer often picks a rare reading (割る as われる, 入り口 as いりくち).
  * found: the entries of each word.
@@ -1673,14 +1751,15 @@ export function units(words: Word[], found: Entry[][]): Unit[] {
     // (来る: 来た; 良い: 良かった, 気持ちいい: 気持ちよく).
     const changing = /^来れ?る$|来る$|[良よ]い$/.test(last.l);
     if (!best || tokens.length === 1 || !(inKanji || PHRASES.has(toHiragana(best.r)))) {
+      const number = /[\d０-９]$/.test(words[i - 1]?.s ?? "") ? words.slice(0, i).map((w) => w.s).join("").normalize("NFKC") : "";
       const usual = best?.w === word.l && inKanji && !word.aux && !word.num && !changing && !told(word);
-      out.push({ ...word, r: usual ? readingIn(s, best!) : word.r, entries });
+      out.push({ ...word, r: usual ? readingIn(s, best!) : counted(number, word), l: (behind(words, i) && !/^(ください|下さい)$/.test(s) ? "て" : "") + markOf(word.l, main({ ...word, entries })), entries: word.s === "か" && !entries.some((e) => e.n === 1) ? [] : entries }); // か + り isn't かり
       i++;
       continue;
     }
     const stem = best.r.replace(/([いよ]い|くる|これる)$/, "");
     const r = changing && stem !== best.r ? toHiragana(stem + (last.r || last.s)) : readingIn(s, best);
-    const l = s.slice(0, -last.s.length) + last.l;
+    const l = markOf(s.slice(0, -last.s.length) + last.l, best);
     out.push({ s, r: inKanji ? (SAID[s] ?? r) : "", l, p: "名詞", num: false, aux: isGrammar(word), entries: inKanji ? entries : entries.filter((e) => e.n > 1) });
     i += tokens.length;
   }
@@ -1691,11 +1770,11 @@ export function units(words: Word[], found: Entry[][]): Unit[] {
  * What stands under a hard word: its first meaning of at most 20 letters, or the start of a longer one. Notes behind a meaning
  * are left out. Those in front belong to it ("(dead) body", "(not) at all"), so they go only if it's too long otherwise
  * ("(husked grains of) rice").
- * Nothing for people's names: 森さん isn't "forest", and 哲 isn't "sage" (but 桜, on the lists, is mostly a cherry tree).
+ * Nothing for people's names: 森さん isn't "forest", and 哲 isn't "sage" (but 桜, on the lists, is mostly a cherry tree, and 山口 "Yamaguchi").
  */
 export function shortMeaning(u: Unit): string {
   const best = main(u);
-  if (!best || u.p === "人名" || (u.p === "名" && !best.level)) return "";
+  if (!best || u.p === "人名" || (u.p === "名" && !best.level && !(u.name === NAME_KINDS.姓 && /^\p{Lu}\S*( [\p{Lu}(].*)?$/u.test(best.senses[0]![0]!)))) return "";
   const meanings = best.senses[0]!.map((m) => m.replace(/ \((?:[^()]|\([^()]*\))*\)/g, "")).map((m) => (best.can ? m.replace(/^to /, "can ") : m));
   const inFront = /^\(([^()]*)\) /;
   return meanings.map((m) => m.replace(inFront, "$1 ")).find((m) => m.length <= 20) ?? meanings[0]!.replace(inFront, "").replace(/^(?=.{31})(.{1,28}) .*/, "$1 …");

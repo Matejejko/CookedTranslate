@@ -24,7 +24,7 @@
 誰もいない 誰も(だれも)=nobody, everyone
 何度も見た 何度も(なんども)=many times over
 夜中に起きた 夜中(よなか)=middle of the night
-帽子を被る 被る(かぶる)=to wear, put on
+帽子を被る 被る(かぶる)=to wear; to overlap
 被害を被る 被る(こうむる)=to suffer
 店が開いている 開い(あい)=to open
 本を開いた 開い(ひらい)=to open
@@ -207,7 +207,7 @@
 しかたがない しかたがない=it can't be helped
 一気に飲む 一気に=all at once
 一向に進まない 一向に=not at all
-本格的な料理 本格的=serious, full-scale
+本格的な料理 本格的=authentic, serious
 申し分ない 申し分ない=perfect
 申し分のない出来 申し分のない=perfect
 めっちゃうまい めっちゃ=really, super
@@ -305,7 +305,7 @@
 勝ち目がない 勝ち目(かちめ)=chance
 2次会に行く 次会(じかい)=after-party
 5年ぶりに会う 年ぶり(ねんぶり)=after … years
-5人中3人 中(ちゅう)=during, while
+5人中3人 中(ちゅう)=during; within
 駅から歩いて十分くらい 十分(じゅっぷん)=ten minutes
 十分です 十分(じゅうぶん)=enough
 外はカリカリ中はふわふわ 中(なか)=inside
@@ -396,7 +396,7 @@
 この下だ 下(した)=under, below
 表で話す 表(おもて)=front, outside
 この表で説明します 表(ひょう)=table
-８カ国中三カ国 中(ちゅう)=during, while
+８カ国中三カ国 中(ちゅう)=during; within
 日本中が泣いた 日本中(にほんじゅう)
 アメリカ中で売れた 中(じゅう)=all over, throughout
 何年もの間 間(あいだ)=between; while
@@ -453,7 +453,7 @@
 カメラが付いてる 付い(つい)=to stick, to be on
 この手で掴む 手(て)=hand
 彼の車です 彼(かれ)=he
-昇進を頼もうと思う 頼も(たのも)=to ask, request
+昇進を頼もうと思う 頼も(たのも)=to ask for, to order
 君は向こう 向こう(むこう)=over there, beyond
 何と言っても最高だ 何と言っても(なんといっても)
 あいつらが来た あいつら=they, those guys
@@ -674,7 +674,7 @@
 これ罪 罪(つみ)=crime, sin
 これ船 船(ふね)=ship, boat
 これ色 色(いろ)=color
-"草" 草(くさ)=grass, weed
+"草" 草(くさ)=grass; lol
 これ薬 薬(くすり)=medicine, drug
 これ虫 虫(むし)=insect
 これ街 街(まち)=city, town
@@ -863,13 +863,13 @@
 普通のと比べても数倍辛い 辛い(からい)=spicy
 近日中に出ます 中(ちゅう)
 カードを1枚場に伏せる 場(ば)=place
-今日は10月14日です 日(にち)=day
+今日は10月14日です 日(か)=day
 違反を摘発する 摘発(てきはつ)=crackdown
 首里城に行った 首(しゅ)=
 玉ねぎを切る時に辛い 辛い(つらい)
 辛い辛い 辛い(つらい)
 私波が止まっていた 波(なみ)=wave
-爽やかな汗を流していた 汗を流し(あせをながし)=to sweat, work hard
+爽やかな汗を流していた 汗を流し(あせをながし)=to sweat; wash off
 心配な方は弱火で 方(かた)=person, way of
 この曲を知らないという方にはおすすめ 方(かた)=person, way of
 表から攻めたり裏から攻めたり 表(おもて)
@@ -910,7 +910,7 @@
 足が痛い 足(あし)=foot, leg
 もう8歳だ 歳(さい)=years old, age
 10周年 周年(しゅうねん)=-th anniversary
-3日間 日間(にちかん)=days
+3日間 日間(かかん)=days
 山田くん くん()=young Mr.
 食べさせる させる()=to make do, let do
 
@@ -1038,12 +1038,12 @@
 買ったものの使わない ものの()=although
 犬だの猫だの だの()=and so on, and
 犬やら猫やら やら()=and so on, and
-寝るなり起きるなり なり()=or; as soon as
+寝るなり起きるなり なり()=as soon as; or
 認めつつ進む つつ()=while
 勝つべく走る べく()=in order to
-雨らしい らしい()=seems, apparently
-雨らしく暗い らしく()=seems, apparently
-雨らしかった らしかっ()=seems, apparently
+雨らしい らしい()=seems; typical of
+雨らしく暗い らしく()=seems; typical of
+雨らしかった らしかっ()=seems; typical of
 雨だろ だろ()=right?, probably
 雨でしょ でしょ()=right?, probably
 水が飲みたい たい()=to want to
@@ -1112,7 +1112,7 @@
 ア）そうだね そう()=so, like that; right
 書いてあり_ます あり()=to have been done
 ましたがドアを開けて まし()=
-思って_おります おり()=to be
+思って_おります おり()=to be; to be ...-ing
 本をとかねうん とか()=or, and so on, like
 有名だしていきます だし()=
 そっそれは本 そっ()=
@@ -1128,3 +1128,379 @@
 もう言いだしたら 言いだし(いいだし)=to begin to say
 行くかのは変 か()=
 暗いかえ か()=
+山本が来た 山本(やまもと)=
+川口が言った 川口(かわぐち)=
+青木は速い 青木(あおき)=
+本田が走った 本田(ほんだ)=
+山口に行く 山口(やまぐち)=Yamaguchi
+上野に行く 上野(うえの)=Ueno
+本を2本買った 本(ほん)=counter for long things, films
+3つ目の角 目(め)=the ...th
+1着でゴール 着(ちゃく)=...th place; counter for suits
+3発殴られた 発(ぱつ)=counter for shots and hits
+第2弾です 弾(だん)=part, round
+3体倒した 体(たい)=counter for figures, bodies
+2番手です 番手(ばんて)=the ...th in line
+靴を2足買う 足(そく)=pairs of shoes or socks
+100元です 元(げん)=yuan
+100円です 円(えん)=yen
+円が安い 円(えん)=circle, yen
+3行目 行(ぎょう)=line, row
+第2部です 部(ぶ)=part; copies
+1日3食 食(しょく)=meals
+3連で並べる 連(れん)=... in a row
+3回分あります 回分(かいぶん)=enough for ... times
+3秒間待つ 秒間(びょうかん)=seconds
+3寸切る 寸(すん)=about 3 cm
+二ぺん言った ぺん()=times
+使わせていただきます 使わ(つかわ)=to use
+言わせてください 言わ(いわ)=to say, tell; call
+根を減らせる 減らせる(へらせる)=can reduce
+光を輝かせる 輝かせる(かがやかせる)=to light up
+私を悩ませる 悩ま(なやま)=to be worried
+歩き切らせる 切ら(きら)=to cut; to turn off
+カードを引かせる 引か(ひか)=to pull
+敵を戦わせる 戦わ(たたかわ)=to fight
+香りを漂わせた 漂わ(ただよわ)=to drift
+愛も欠かせません 欠かせ(かかせ)=to do without, miss
+最終回12月 最終回(さいしゅうかい)=final episode
+何万個 何万(なんまん)=tens of thousands
+助けてくださった方 くださっ()=to do for me
+教えて下さいました 下さい(ください)=to do for me
+待ってください ください()=please
+先生が本をくださった くださっ()=to give, do for me
+お待ちくださいませ ください()=please
+教えてもらえますか もらえ()=can have someone do
+声が聞けない 聞け(きけ)=can hear, can ask
+死ぬところだった ところ()=about to, nearly
+いいところです ところ()=place; point, moment
+見てくださる方 方(かた)=person, way of
+仏大統領が来た 仏(ふつ)=France
+仏の教え 仏(ほとけ)=Buddha
+危うい状況だ 危うい(あやうい)=dangerous, risky
+危うく転ぶところ 危うく(あやうく)=almost, nearly
+向うの山 向う(むこう)=over there, beyond
+午後一時に会う 午後(ごご)=afternoon
+午後一時に会う 時(じ)=o'clock
+午後一で行く 午後一(ごごいち)=first thing in the afternoon
+十年振りに会った 振り(ぶり)=first time in ...
+鹿毛の馬 鹿毛(かげ)=bay horse
+一応できました 一応(いちおう)=in case; sort of
+一面に咲く花 一面(いちめん)=all over; one side
+火力を弱める 火力(かりょく)=heat; firepower
+鍋を食べる 鍋(なべ)=pot; hot pot
+親と絶縁した 絶縁(ぜつえん)=insulation; cut ties
+高校に進学する 進学(しんがく)=further education
+陸上の選手 陸上(りくじょう)=athletics; on land
+ライターの仕事 ライター()=writer; lighter
+ラップを歌う ラップ()=rap; plastic wrap
+朝のランです ラン()=run
+ボルトで固定 ボルト()=bolt; volt
+キャッシュで払う キャッシュ()=cash; cache
+タレントさん タレント()=TV personality
+スープを飲む スープ()=soup
+猫のクロ クロ()=black
+ファーの付いた ファー()=fur
+橋を渡る 橋(はし)=bridge
+連絡橋を渡る 橋(きょう)=bridge
+ドラッグして選択 ドラッグ()=drag; drug
+パートナーです パートナー()=partner
+先生方に聞く 先生方(せんせいがた)=teachers
+コーンスープ コーン()=corn; cone
+マイクで話す マイク()=microphone
+コマを動かす コマ()=frame, piece; top
+原稿を打ち込む 打ち込む(うちこむ)=to type in; be into
+サビの部分 サビ()=chorus; rust
+向うから来た 向う(むこう)=over there, beyond
+海に向う 向う(むかう)=to head for, to face
+日仏の関係 日仏(にちふつ)=Japan and France
+道場に通う 道場(どうじょう)=dojo
+赤松さんと 赤松(あかまつ)=
+伊豆に行く 伊豆(いず)=Izu
+食べさせてください 食べ(たべ)=to eat
+見ていただけると 見(み)=to see, look, watch
+書いていただけますか いただけ()=could you; can get
+住んでるところだった ところ()=place; point, moment
+先生が本を下さった 下さっ(くださっ)=to give, do for me
+見てくださる方も 方(かた)=person, way of
+見て下さる方も 方(かた)=person, way of
+あなたに向いてる 向い(むい)=to face; to suit
+右を向く 向く(むく)=to face; to suit
+いいというところだった ところ()=place; point, moment
+10年間住んでいました 年間(ねんかん)=for ... years
+年間百万円 年間(ねんかん)=a year, per year
+時間がある時に見てね 時(とき)=when; time
+ある時思った ある時(あるとき)=one time, once
+確か去年だった 確か(たしか)=certain; if I recall
+勝手に使わないで 勝手に(かってに)=unasked; by itself
+この前カフェに行った この前(このまえ)=recently, last time
+ビールを頼みました 頼み(たのみ)=to ask for, to order
+目玉焼きをのせる のせる()=put on; give a ride
+我は王である 我(われ)=I, me, oneself
+核の脅威 核(かく)=nuclear; core
+明日中に届く 中(じゅう)=by the end of
+大変な事になった 事になっ(ことになっ)=to end up, come to
+片方だけ食べた 片方(かたほう)=one of two, one side
+準備を進める 進める(すすめる)=to go ahead with
+無理しないでね 無理(むり)=impossible; too much
+シャワーで汗を流す 汗を流す(あせをながす)=to sweat; wash off
+日程がかぶる かぶる()=to wear; to overlap
+キャラが被ってる 被っ(かぶっ)=to wear; to overlap
+記念に写真を撮る 記念(きねん)=marking an occasion
+音楽を流す 流す(ながす)=to let flow, play
+経験を活かす 活かす(いかす)=to make use of
+素材を生かす 生かす(いかす)=make use; keep alive
+真っ先に逃げた 真っ先(まっさき)=the very first
+年齢にかかわらず かかわらず()=despite, regardless
+記録を塗り替えた 塗り替え(ぬりかえ)=to repaint; to beat
+パソコンを分解する 分解(ぶんかい)=taking apart
+これは何と言うの 何と言う(なんという)=what to say or call
+落ち着けるカフェ 落ち着ける(おちつける)=can relax, calm down
+日本が恋しい 恋しい(こいしい)=to miss, long for
+参りました 参り(まいり)=to go, come; give up
+最低三人は必要 最低(さいてい)=worst; at least
+一応大学生です 一応(いちおう)=in case; sort of
+猫が甘えてくる 甘え(あまえ)=to cling, rely on
+何日ですか 何日(なんにち)=date; how many days
+何日もかかった 何日(なんにち)=many days
+動画を一本撮る 一本(いっぽん)=one
+ボスを攻略する 攻略(こうりゃく)=beating; strategy
+余裕で勝った 余裕(よゆう)=room to spare; easy
+店に突っ込んだ 突っ込ん(つっこん)=crash into, stick in
+大根をおろす おろす()=to put down; grate
+今週中にやる 中(ちゅう)=during; within
+新しい車両 車両(しゃりょう)=vehicle, train car
+市の議員 議員(ぎいん)=politician, member
+醤油をかける かける()=to pour, put on
+テレビをつける つける()=to put on, turn on
+道が空いてる 空い(すい)=to be empty, free
+玉ねぎを一玉 一玉(ひとたま)=one head, one ball
+ラーメン一丁 一丁(いっちょう)=one serving, block
+お陰様で元気です お陰様で(おかげさまで)=thankfully
+こちらの商品 こちら()=here; this
+お肌の手入れ 手入れ(ていれ)=care, upkeep
+町を見下ろす 見下ろす(みおろす)=to look down at
+カメラを内蔵 内蔵(ないぞう)=built-in
+本格的なカレー 本格的(ほんかくてき)=authentic, serious
+自分なりに頑張った なり()=in one's way; or
+春らしい天気 らしい()=seems; typical of
+6時に退社します 退社(たいしゃ)=leaving work/company
+霊に取り憑かれる 取り憑かれる(とりつかれる)=possessed; obsessed
+本当にむかつく むかつく()=to be annoyed; sick
+異世界に転移した 転移(てんい)=spreading; transfer
+日中関係 日中(にっちゅう)=daytime; Japan-China
+不安が募る 募る(つのる)=to recruit; to grow
+お客様に対する感謝 に対する(にたいする)=toward, against
+免責になる 免責(めんせき)=no liability
+美しさに目を見張る 目を見張る(めをみはる)=to be amazed
+蘭の花 蘭(らん)=orchid
+朝のラン ラン()=run
+小人が住む 小人(こびと)=dwarf, tiny person
+関係を持つ国 関係を持つ(かんけいをもつ)=to have relations
+朝日が差し込む 差し込む(さしこむ)=to plug in; shine in
+相手に歩み寄る 歩み寄る(あゆみよる)=to meet halfway
+担当者が替わる 替わる(かわる)=to be replaced
+馬を走らせる 走らせる(はしらせる)=to make run, drive
+バッテリーが発火 発火(はっか)=catching fire
+お金を崩す 崩す(くずす)=to break, upset
+狐が化ける 化ける(ばける)=to change form
+予定を早める 早める(はやめる)=to move up, speed up
+予定が早まる 早まる(はやまる)=to come sooner, rush
+触感がいい 触感(しょっかん)=feel, texture
+実質的な値上げ 実質的(じっしつてき)=in practice, actual
+タイを釣った タイ()=Thailand; sea bream
+それは草 草(くさ)=grass; lol
+お席にご案内します ご案内(ごあんない)=guiding, information
+白で統一した 統一(とういつ)=unifying, uniform
+例え失敗しても 例え(たとえ)=even if
+例え雨が降っても 例え(たとえ)=even if
+例えばこれでもいい 例えば(たとえば)=for example
+北側対西側 西側(にしがわ)=west side; the West
+議長の仕事 議長(ぎちょう)=chairperson
+対外宣伝 宣伝(せんでん)=promotion, publicity
+半角の数値 半角(はんかく)=half-width
+ラス目 ラス()=last, last place
+親のリーチ リーチ()=one to win; reach
+ピッチの幅 ピッチ()=pitch, pace
+推移をみる 推移(すいい)=trend, change
+断面を見る 断面(だんめん)=cross-section
+ほんとすごい ほんと()=really; true
+減ったことが こと()=thing, fact
+後、もう一つ 後(あと)=also; after
+笑わざるを得ない ざるを得ない(ざるをえない)=have to
+これまでずっと これまで()=so far
+それまで待つ それまで()=until then
+とびこご飯 とびこ()=flying fish roe
+九億何千万 何(なん)=many; how many
+一生支えて_くれる くれる()=to do for me
+お気を付け下さい 付け(つけ)=to be careful
+お気をつけてください つけ()=to be careful
+せっかくなので食べる せっかく()=since we're at it
+そうなりうる うる()=can, be possible
+ことがあり_うる うる()=can, be possible
+ねこがなんでかっていうと いう()=to say, tell; call
+あのドアもしかして しかして()=perhaps
+様々な方にお礼 方(かた)=person, way of
+色々な方がいる 方(かた)=person, way of
+行って_見る 見る(みる)=to see, look, watch
+待たざるを得なかった ざるを得なかっ(ざるをえなかっ)=have to
+食べざるを得ません ざるを得ません(ざるをえません)=have to
+我チームは強い 我(わが)=my, our
+我が国 我が国(わがくに)=our country
+いろんな方は 方(かた)=person, way of
+蜂に刺された 刺さ(ささ)=to stab, sting
+評決が下された 下さ(くださ)=to make a decision
+ドアに挟まれた 挟ま(はさま)=to hold between
+腕を掴まれた 掴ま(つかま)=to grab, grasp
+人に笑われた 笑わ(わらわ)=to laugh, smile
+みんなに憎まれた 憎まれ(にくまれ)=to hate
+雪におおわれた おおわれ()=to cover
+ここに止まれた 止まれ(とまれ)=can stop
+水を下さい 下さい(ください)=please
+あやうく大損する あやうく()=almost, nearly
+思ってたのと違うところだった ところ()=place; point, moment
+面白いと思うところだった ところ()=place; point, moment
+山が見えるところだった ところ()=place; point, moment
+一番できるところだった ところ()=place; point, moment
+店があるところだった ところ()=place; point, moment
+今寝てるところだった ところ()=place; point, moment
+家にいるところだった ところ()=place; point, moment
+死ぬところでした ところ()=about to, nearly
+今一よくわからない 今一(いまいち)=not quite
+小鹿が走る 小鹿(こじか)=fawn
+北館に行く 北館(きたかん)=northern annex
+西館に行く 西館(にしかん)=western annex
+増毛の広告 増毛(ぞうもう)=hair replacement
+東口を出る 東口(ひがしぐち)=east entrance
+広い河原だ 河原(かわら)=dry riverbed
+白子を食べる 白子(しらこ)=soft roe
+本丸に入る 本丸(ほんまる)=inner citadel
+珠江と話す 珠江(たまえ)=
+午後一番に行く 午後一(ごごいち)=first thing in the afternoon
+午前一時に寝た 時(じ)=o'clock
+深夜一時に寝た 時(じ)=o'clock
+二ヶ月振りに 振り(ぶり)=first time in ...
+十日振りに 振り(ぶり)=first time in ...
+二週間振りに 振り(ぶり)=first time in ...
+あなたに向いた 向い(むい)=to face; to suit
+ゆっくり休まれてください 休まれ(やすまれ)=to rest, be absent
+人ににくまれた にくまれ()=to hate
+食べざるをえない ざるをえない()=have to
+電車が空いてる 空い(すい)=to be empty, free
+車内は空いてる 空い(すい)=to be empty, free
+店内が空いてた 空い(すい)=to be empty, free
+色々な方と話す 方(かた)=person, way of
+いろいろな方に聞く 方(かた)=person, way of
+さまざまな方に届ける 方(かた)=person, way of
+せっかくだし食べる せっかく()=since we're at it
+せっかくですので食べる せっかく()=since we're at it
+せっかくだから せっかく()=since we're at it
+影響を与えうる うる()=can, be possible
+解決しうる問題 うる()=can, be possible
+いつか起きうる うる()=can, be possible
+何千何万の人 何(なん)=many; how many
+千何百円 何(なん)=many; how many
+二億何十万 何(なん)=many; how many
+百何億円 何(なん)=many; how many
+なんでかって言うと かって()=
+何でかって聞かれた かっ()=
+例え何があろうとも 例え(たとえ)=even if
+東口、着いた 東口(ひがしぐち)=east entrance
+西口、着いた 西口(にしぐち)=west entrance
+河原に着く 河原(かわら)=dry riverbed
+白子、ください 白子(しらこ)=soft roe
+本丸、二の丸 本丸(ほんまる)=inner citadel
+堤が見える 堤(つつみ)=embankment
+今年中にやる 中=by the end of
+肉が食べれる 食べれる(たべれる)=can eat
+何百万もの人 何百(なんびゃく)=hundreds
+歌にはまってますねはいで_お茶 はい()=yes
+こんなもんじゃない もん()=thing
+だって好きだもん もん()=because, you see
+ありがたく存じます 存じ(ぞんじ)=to know; to think
+あのね、聞いて あの()=um, you know
+あのこれは犬 あの()=um, you know
+あの美しい山 あの()=that
+何倍もの時間 何(なん)=many; how many
+整形手術を受ける 整形手術(せいけいしゅじゅつ)=cosmetic surgery
+なんとかして勝ちたい なんとかして()=somehow or other
+何とかして助けたい 何とかして(なんとかして)=somehow or other
+万歳します 万歳(ばんざい)=hurray; both arms up
+いただきまーす す()=
+しーっかりと閉める し()=
+味がさっぱりだ さっぱり()=fresh; not at all
+こういった悪意 こういった()
+そういった話 そういった()
+ピンポイントで ピンポイント()
+棚は2段 段(だん)=step, level
+持っているもの 持っ(もっ)=to have, hold
+ひとまず次のお店 次(つぎ)=next
+一人で行けちゃった 行け(いけ)=can go
+食べれちゃう 食べれ(たべれ)=can eat
+紫耀くんは 耀く(うく)=
+1本 本(ぽん)
+3本 本(ぼん)
+5本 本(ほん)
+10本 本(ぽん)
+100本 本(ぽん)
+1000本 本(ぼん)
+1分 分(ぷん)
+2分 分(ふん)
+3分 分(ぷん)
+4分 分(ぷん)
+5分 分(ふん)
+10分 分(ぷん)
+15分 分(ふん)
+１０分後 分(ぷん)
+1匹 匹(ぴき)
+3匹 匹(びき)
+1杯 杯(ぱい)
+3杯 杯(ばい)
+8発 発(ぱつ)
+3発 発(ぱつ)
+1泊2日 泊(ぱく)
+3泊4日 泊(ぱく)
+2泊 泊(はく)
+10分間 分間(ぷんかん)
+1人 人(り)
+2人 人(り)
+3人 人(にん)
+11人 人(にん)
+12人 人(にん)
+1日 日(にち)
+2日 日(か)
+20日 日(か)
+4時 時(じ)
+そういうところだった ところ()=place; point, moment
+こういうところでした ところ()=place; point, moment
+どういうところだった ところ()=place; point, moment
+いい例えだけどとても長い 例え(たとえ)=metaphor, example
+例え方がとても上手い 例え(たとえ)=to compare to
+教えていただけますか いただけ()=could you; can get
+時間のある時に来て 時(とき)=when; time
+時間もある時は 時(とき)=when; time
+いろんな方が来た 方(かた)=person, way of
+様々な方が参加した 方(かた)=person, way of
+何日か前 何日(なんにち)=several days
+なんでかってきたの かっ()=to buy
+お気を_つけて つけ()=to be careful
+せっかくなら見たい せっかく()=since we're at it
+せっかくなんで見る せっかく()=since we're at it
+せっかくでしたら せっかく()=since we're at it
+あの同じ心 あの()=that
+あの美しい山 あの()=that
+n次の式 次(じ)=next
+3次の式 次(じ)
+すごーい すごーい()=amazing, really
+見えなくなりますから なり()=to become
+ピタッとハマる ピタッ()=tightly
+立場かどうか か()=
+海堡を見る 海堡(かいほう)=sea fort
+ああいった話 ああいった()
+この例えでとても伝わる 例え(たとえ)=to compare to
+えっと、あの あの()=um, you know
+12日に 日(にち)=day
+10日に 日(か)=day
+24日に 日(か)=day
+いくつかご紹介します か()=
+2人組の 人組(りぐみ)

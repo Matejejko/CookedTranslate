@@ -59,7 +59,7 @@ without a click, while the video plays. Mark a word as known, and its help disap
 <p align="center"><sub>The same line at three levels. The better you get, the less you see.</sub></p>
 
 > [!NOTE]
-> **Status: version 0.6.0.** Version 0.5.0 runs on real YouTube, this one still has to be tried there. It gets refined further, so the store, the testers and the paid
+> **Status: version 0.6.1.** Version 0.5.0 runs on real YouTube, this one still has to be tried there. It gets refined further, so the store, the testers and the paid
 > part rest ([the plan](docs/PLAN.md)). The meanings come from an offline dictionary. There are no AI meanings yet and
 > nothing to pay for.
 
